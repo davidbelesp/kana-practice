@@ -5,6 +5,7 @@ import { Play, Eye, EyeOff } from "lucide-react";
 import type { QuizQuestion } from "../types/QuizTypes";
 import type { KanaCanvasRef } from "./KanaCanvas";
 import { speakJapanese } from "../utils/speechUtils";
+import { useNotification } from "../contexts/NotificationContext";
 import "./QuizCard.css";
 
 const LazyKanaCanvas = lazy(() => import("./KanaCanvas").then((module) => ({ default: module.KanaCanvas })));
@@ -27,6 +28,7 @@ export const QuizCard = memo(({
   onOverride,
 }: QuizCardProps) => {
   const { t } = useTranslation();
+  const { showNotification } = useNotification();
   const isSequence = question.type === "sequence-order";
   const isDrawing = question.type === "drawing-kana";
   const isListening = question.type === "listening-choice";
@@ -81,8 +83,11 @@ export const QuizCard = memo(({
   }, []);
 
   const handlePlayAudio = useCallback(() => {
-    speakJapanese(question.prompt);
-  }, [question.prompt]);
+    const notifyUnavailable = () => showNotification(t("quiz.actions.audioUnavailable"), "info");
+    if (!speakJapanese(question.prompt, { onError: notifyUnavailable })) {
+      notifyUnavailable();
+    }
+  }, [question.prompt, showNotification, t]);
 
   const onMainSubmit = useCallback(() => {
     if (isDrawing && !isSubmitted) {
@@ -182,7 +187,7 @@ export const QuizCard = memo(({
           <button
             className="play-btn-large"
             onClick={handlePlayAudio}
-            aria-label="Play audio"
+            aria-label={t("quiz.actions.playAudio")}
           >
             <div className="play-icon-container">
               <Play size={32} fill="currentColor" />

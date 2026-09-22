@@ -383,6 +383,50 @@
   width: 27%;
 }
 
+.grammar-markdown th.grammar-audio-cell,
+.grammar-markdown td.grammar-audio-cell {
+  width: 4.5rem;
+  padding-right: .45rem;
+  padding-left: .45rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.grammar-audio-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 55%, var(--glass-border));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
+  color: var(--accent-primary);
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease, border-color .2s ease, transform .2s ease;
+}
+
+.grammar-audio-button:hover,
+.grammar-audio-button:focus-visible {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  transform: translateY(-1px);
+}
+
+.grammar-audio-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-primary) 75%, transparent);
+  outline-offset: 3px;
+}
+
+.grammar-audio-button.is-playing {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+  color: var(--studio-panel);
+}
+
+.grammar-audio-element {
+  display: none;
+}
+
 .grammar-markdown tr:last-child td {
   border-bottom: 0;
 }
@@ -400,6 +444,11 @@
 
 .grammar-topic {
   color: #61a8ff;
+}
+
+.grammar-focus {
+  color: #61a8ff;
+  font-weight: 700;
 }
 
 .grammar-particle {
@@ -798,6 +847,18 @@
   .grammar-markdown td {
     padding: .58rem .42rem;
     font-size: .67rem;
+  }
+
+  .grammar-markdown th.grammar-audio-cell,
+  .grammar-markdown td.grammar-audio-cell {
+    width: 3.6rem;
+    padding-right: .25rem;
+    padding-left: .25rem;
+  }
+
+  .grammar-audio-button {
+    width: 1.9rem;
+    height: 1.9rem;
   }
 
   .grammar-markdown th {

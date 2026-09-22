@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
+import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
 import { Index } from "./pages/Index";
 import { Home } from "./pages/Home";
 import { Settings } from "./pages/Settings";
@@ -24,11 +24,22 @@ const GrammarQuiz = lazy(() => loadRoutePage("grammarQuiz").then(m => ({ default
 const Login = lazy(() => loadRoutePage("login").then(m => ({ default: m.Login as typeof import("./pages/Login")["Login"] })));
 const CreateAccount = lazy(() => loadRoutePage("createAccount").then(m => ({ default: m.CreateAccount as typeof import("./pages/CreateAccount")["CreateAccount"] })));
 
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [pathname]);
+
+  return null;
+};
+
 function App() {
   const basename = import.meta.env.BASE_URL === "/" ? undefined : import.meta.env.BASE_URL.replace(/\/$/, "");
   return (
     <SettingsProvider>
       <Router basename={basename}>
+        <ScrollToTop />
         <AccountProvider>
           <NotificationProvider>
             <SettingsContextConsumer />

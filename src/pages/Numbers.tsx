@@ -9,6 +9,7 @@ import { useSettings } from "../contexts/SettingsContext";
 import { useNotification } from "../contexts/NotificationContext";
 import { AppShell } from "../components/ui/AppShell";
 import { QuizWorkspace } from "../components/quiz/QuizWorkspace";
+import { speakJapanese } from "../utils/speechUtils";
 import "./Numbers.css";
 
 type QuestionMode = "typing" | "text-to-number" | "multiple-choice" | "listening" | "mixed";
@@ -120,12 +121,8 @@ export const Numbers = () => {
   }, [finishAnswer, number, status]);
 
   const readAloud = useCallback(() => {
-    if (!("speechSynthesis" in window)) { showNotification(t("numbers.audioUnavailable"), "info"); return; }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(japanese.hiragana);
-    utterance.lang = "ja-JP";
-    utterance.rate = .82;
-    window.speechSynthesis.speak(utterance);
+    const notifyUnavailable = () => showNotification(t("numbers.audioUnavailable"), "info");
+    if (!speakJapanese(japanese.hiragana, { onError: notifyUnavailable })) notifyUnavailable();
   }, [japanese.hiragana, showNotification, t]);
 
   const modeOptions: Array<{ id: QuestionMode; label: string; descKey: string; Icon: typeof Keyboard }> = [

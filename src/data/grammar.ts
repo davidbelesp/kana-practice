@@ -1,10 +1,12 @@
 import firstSentencesEnglish from "../content/grammar/foundations/first-sentences.en.md?raw";
 import firstSentencesSpanish from "../content/grammar/foundations/first-sentences.es.md?raw";
 import { foundationsEverydayLesson, foundationsReadingLesson, foundationsSoundLesson } from "./grammarFoundations";
+import { foundationsConversationsLesson } from "./grammarConversations";
 
 export type GrammarTrackId = "foundations" | "connected";
 export type GrammarExerciseSetId =
   | "wa" | "ka" | "no" | "ga" | "desu" | "mixed"
+  | "pointing-things" | "pointing-nouns" | "pointing-places" | "whose" | "also-too" | "negative-statements" | "ne-yo"
   | "intro-scripts"
   | "intro-hiragana-basic" | "intro-hiragana-marks"
   | "intro-double-consonants" | "intro-long-vowels" | "intro-pronunciation"
@@ -271,7 +273,7 @@ export const grammarTracks: GrammarTrack[] = [
       en: "Independent study material designed to complement common beginner Japanese curricula, including Genki I. Not affiliated with or endorsed by any textbook author or publisher.",
       es: "Material de estudio independiente diseñado para complementar programas habituales de japonés inicial, incluido Genki I. No está afiliado ni respaldado por autores o editoriales de libros de texto.",
     },
-    lessons: [foundationsReadingLesson, foundationsSoundLesson, foundationsEverydayLesson, foundationsFirstSentences],
+    lessons: [foundationsReadingLesson, foundationsSoundLesson, foundationsEverydayLesson, foundationsFirstSentences, foundationsConversationsLesson],
   },
   {
     id: "connected",

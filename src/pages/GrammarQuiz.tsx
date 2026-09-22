@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, CheckCircle2, RotateCcw, XCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, Eye, EyeOff, RotateCcw, XCircle } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { QuizWorkspace } from "../components/quiz/QuizWorkspace";
@@ -48,6 +48,7 @@ export const GrammarQuiz = () => {
   const [deck, setDeck] = useState<GrammarExercise[]>(() => buildDeck(pool));
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
+  const [revealedTranslationId, setRevealedTranslationId] = useState<string | null>(null);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
   const answerResultsRef = useRef<Array<{ itemId: string; correct: boolean }>>([]);
@@ -58,6 +59,10 @@ export const GrammarQuiz = () => {
   const isAnswered = selectedAnswer !== null;
   const isCorrect = currentQuestion && selectedAnswer ? selectedAnswer === currentQuestion.answer : null;
   const questionInstruction = currentQuestion?.instruction?.[locale] ?? t("grammar.chooseParticle");
+  const isTranslationVisible = revealedTranslationId === currentQuestion?.id;
+  const translationId = currentQuestion
+    ? `grammar-question-translation-${currentQuestion.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`
+    : "grammar-question-translation";
 
   useEffect(() => {
     if (!lesson && !legacyRedirect) navigate("/grammar", { replace: true });
@@ -76,6 +81,7 @@ export const GrammarQuiz = () => {
     setDeck(buildDeck(pool));
     setQuestionIndex(0);
     setSelectedAnswer(null);
+    setRevealedTranslationId(null);
     setScore(0);
     setFinished(false);
   }, [deckSourceKey, pool]);
@@ -106,6 +112,7 @@ export const GrammarQuiz = () => {
     }
     setQuestionIndex((value) => value + 1);
     setSelectedAnswer(null);
+    setRevealedTranslationId(null);
   };
 
   const restart = () => {
@@ -115,6 +122,7 @@ export const GrammarQuiz = () => {
     setDeck(buildDeck(pool));
     setQuestionIndex(0);
     setSelectedAnswer(null);
+    setRevealedTranslationId(null);
     setScore(0);
     setFinished(false);
   };
@@ -138,7 +146,19 @@ export const GrammarQuiz = () => {
       <article className={`grammar-question-card glass-panel ${isCorrect === true ? "is-correct" : isCorrect === false ? "is-incorrect" : ""}`}>
         <div className="grammar-question-label">{questionInstruction}</div>
         <p className="grammar-question-sentence" lang={/[\u3040-\u30ff\u3400-\u9fff]/.test(currentQuestion.sentence) ? "ja" : undefined}>{currentQuestion.promptKind === "choice" ? currentQuestion.sentence : currentQuestion.sentence.split("___").map((part, index, parts) => <span key={`${part}-${index}`}>{part}{index < parts.length - 1 && <strong className="grammar-blank">?</strong>}</span>)}</p>
-        <p className="grammar-question-translation">{currentQuestion.translation[locale]}</p>
+        <div className="grammar-translation-hint">
+          <button
+            type="button"
+            className="btn-secondary grammar-translation-toggle"
+            onClick={() => setRevealedTranslationId((value) => value === currentQuestion.id ? null : currentQuestion.id)}
+            aria-expanded={isTranslationVisible}
+            aria-controls={translationId}
+          >
+            {isTranslationVisible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            <span>{isTranslationVisible ? t("quiz.actions.hideHint") : t("quiz.actions.showHint")}</span>
+          </button>
+          <p id={translationId} className="grammar-question-translation" hidden={!isTranslationVisible}>{currentQuestion.translation[locale]}</p>
+        </div>
         <div className="grammar-answer-grid" role="group" aria-label={questionInstruction}>
           {currentQuestion.options.map((option) => { const correct = isAnswered && option === currentQuestion.answer; const incorrect = isAnswered && option === selectedAnswer && option !== currentQuestion.answer; return <button type="button" key={option} className={`grammar-answer-option ${correct ? "is-correct" : ""} ${incorrect ? "is-incorrect" : ""}`} onClick={() => handleAnswer(option)} disabled={isAnswered} aria-pressed={selectedAnswer === option}>{correct ? <CheckCircle2 size={17} /> : incorrect ? <XCircle size={17} /> : <span className="grammar-option-dot" />}<span>{option}</span></button>; })}
         </div>

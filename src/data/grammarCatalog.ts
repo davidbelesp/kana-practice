@@ -1,4 +1,5 @@
 import type { GrammarLesson, GrammarLocale, GrammarTrackId, LocalizedText } from "./grammar";
+import { conversationsDescriptor } from "./grammarConversationsMetadata";
 
 export interface GrammarPartDescriptor { id: string; title: LocalizedText; description: LocalizedText; exerciseCount: number; }
 export interface GrammarLessonDescriptor {
@@ -33,6 +34,7 @@ const foundationsLessons: GrammarLessonDescriptor[] = [
   { id: "first-sentences", track: "foundations", kind: "numbered", lessonNumber: 4, title: text("Building First Sentences", "Construir las primeras frases"), summary: text("Build accurate first sentences with は, か, の, が, and the polite ending です.", "Construye primeras frases precisas con は, か, の, が y la terminación formal です."), exerciseCount: 72, parts: [
     part("first-sentences", "Information roles", "Funciones de la información", "Frame topics, identify subjects, connect nouns, and close polite statements.", "Presenta temas, identifica sujetos, conecta sustantivos y cierra afirmaciones formales.", 72),
   ] },
+  conversationsDescriptor,
 ];
 
 export const grammarTrackDescriptors: GrammarTrackDescriptor[] = [

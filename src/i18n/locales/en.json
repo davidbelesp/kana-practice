@@ -276,7 +276,10 @@
     "referenceKicker": "REFERENCE",
     "kanaReference": "{{script}} reference chart",
     "kanaReferenceDescription": "{{script}} characters with their romanized readings",
-    "kanaColumn": "Position {{position}}"
+    "kanaColumn": "Position {{position}}",
+    "audioColumn": "Audio",
+    "playAudio": "Play audio for {{expression}}",
+    "pauseAudio": "Pause audio for {{expression}}"
   },
   "quiz": {
     "title": "Practice session",
@@ -306,6 +309,7 @@
       "next": "Next Question",
       "override": "I was correct",
       "playAudio": "Play Audio",
+      "audioUnavailable": "Audio is not available in this browser.",
       "showHint": "Show Hint",
       "hideHint": "Hide Hint",
       "loadingDrawing": "Preparing the writing surface...",

@@ -276,7 +276,10 @@
     "referenceKicker": "REFERENCIA",
     "kanaReference": "Tabla de referencia de {{script}}",
     "kanaReferenceDescription": "Caracteres de {{script}} con sus lecturas romanizadas",
-    "kanaColumn": "Posición {{position}}"
+    "kanaColumn": "Posición {{position}}",
+    "audioColumn": "Audio",
+    "playAudio": "Reproducir audio de {{expression}}",
+    "pauseAudio": "Pausar audio de {{expression}}"
   },
   "quiz": {
     "title": "Sesión de práctica",
@@ -305,6 +308,7 @@
       "next": "Siguiente",
       "override": "Estaba correcto",
       "playAudio": "Reproducir Audio",
+      "audioUnavailable": "El audio no está disponible en este navegador.",
       "showHint": "Mostrar pista",
       "hideHint": "Ocultar pista",
       "loadingDrawing": "Preparando la superficie de escritura..."
