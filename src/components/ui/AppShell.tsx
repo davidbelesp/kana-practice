@@ -11,6 +11,7 @@ import {
   Hash,
   Home,
   Layers,
+  Link as LinkIcon,
   Menu,
   PenLine,
   Settings,
@@ -30,6 +31,7 @@ const NAV_LINKS = [
   { to: "/canvas", labelKey: "canvas.title", Icon: PenLine },
   { to: "/grammar", labelKey: "grammar.title", Icon: Sparkles },
   { to: "/stats", labelKey: "stats.title", Icon: BarChart3 },
+  { to: "/useful-links", labelKey: "usefulLinks.title", Icon: LinkIcon },
 ] as const;
 
 export type AppShellMode = "app" | "focus";

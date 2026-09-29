@@ -23,6 +23,7 @@ const Grammar = lazy(() => loadRoutePage("grammar").then(m => ({ default: m.Gram
 const GrammarQuiz = lazy(() => loadRoutePage("grammarQuiz").then(m => ({ default: m.GrammarQuiz as typeof import("./pages/GrammarQuiz")["GrammarQuiz"] })));
 const Login = lazy(() => loadRoutePage("login").then(m => ({ default: m.Login as typeof import("./pages/Login")["Login"] })));
 const CreateAccount = lazy(() => loadRoutePage("createAccount").then(m => ({ default: m.CreateAccount as typeof import("./pages/CreateAccount")["CreateAccount"] })));
+const UsefulLinks = lazy(() => loadRoutePage("usefulLinks").then(m => ({ default: m.UsefulLinks as typeof import("./pages/UsefulLinks")["UsefulLinks"] })));
 
 const ScrollToTop = () => {
   const { pathname } = useLocation();
@@ -66,6 +67,7 @@ const SettingsContextConsumer = () => {
           <Route path="/canvas" element={<FreeCanvas />} />
           <Route path="/kanji" element={<KanjiPage />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/useful-links" element={<UsefulLinks />} />
           <Route path="/login" element={<Login />} />
           <Route path="/create-account" element={<CreateAccount />} />
           <Route path="/vocabulary" element={<Vocabulary />} />

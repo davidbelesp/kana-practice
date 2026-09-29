@@ -1,7 +1,7 @@
 export type RoutePageKey =
   | "quiz" | "stats" | "canvas" | "kanji" | "kanjiQuiz"
   | "vocabulary" | "vocabularyQuiz" | "numbers" | "grammar"
-  | "grammarQuiz" | "login" | "createAccount";
+  | "grammarQuiz" | "login" | "createAccount" | "usefulLinks";
 
 export type RouteSkeletonVariant = "standard" | "library" | "lesson" | "workspace" | "dashboard" | "canvas" | "form";
 
@@ -34,6 +34,7 @@ const rawPageLoaders: Record<RoutePageKey, () => Promise<PageModule>> = {
   grammarQuiz: () => import("../pages/GrammarQuiz"),
   login: () => import("../pages/Login"),
   createAccount: () => import("../pages/CreateAccount"),
+  usefulLinks: () => import("../pages/UsefulLinks"),
 };
 
 const pagePromises = new Map<RoutePageKey, Promise<PageModule>>();
@@ -48,6 +49,7 @@ export const loadRoutePage = (page: RoutePageKey) => {
 };
 
 const routes: RouteDefinition[] = [
+  { page: "usefulLinks", match: (path) => path === "/useful-links", titleKey: "usefulLinks.title", skeleton: "dashboard" },
   { page: "grammarQuiz", match: (path) => /^\/grammar\/[^/]+\/[^/]+\/practice\/?$/.test(path), titleKey: "grammar.title", skeleton: "workspace", backTo: "/grammar", preloadData: () => import("../data/grammar") },
   { page: "grammar", match: (path) => /^\/grammar\/[^/]+\/[^/]+\/?$/.test(path), titleKey: "grammar.title", skeleton: "lesson", preloadData: () => Promise.all([import("../data/grammar"), import("../pages/GrammarLessonRoute")]) },
   { page: "grammar", match: (path) => path === "/grammar", titleKey: "grammar.title", skeleton: "lesson" },
@@ -98,7 +100,7 @@ export const clearRouteLoad = (path: string) => {
   dataPromises.delete(definition.page);
 };
 
-const PRIMARY_IDLE_ROUTES = ["/vocabulary", "/kanji", "/numbers", "/grammar", "/stats", "/canvas"];
+const PRIMARY_IDLE_ROUTES = ["/vocabulary", "/kanji", "/numbers", "/grammar", "/stats", "/canvas", "/useful-links"];
 
 export const schedulePrimaryRoutePrefetch = () => {
   if (typeof window === "undefined") return () => undefined;

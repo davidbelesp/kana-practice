@@ -4,12 +4,14 @@ import type { GrammarCompletion, LearningSession, ProgressItem } from "../types/
 import { getProgressSnapshot, replaceProgressSnapshot, clearPendingProgressSync, exportProgress, clearLocalProgress, notifyProgressSnapshotChanged } from "../utils/progressRepository";
 import { mergeProgressSnapshots } from "../utils/progressSync";
 import { isSupabaseConfigured, supabase } from "../services/supabaseClient";
+import { usefulLinksRepository } from "../services/usefulLinksService";
 
 export type SyncStatus = "offline" | "idle" | "syncing" | "synced" | "error";
 
 interface AccountContextValue {
   configured: boolean;
   user: User | null;
+  authReady: boolean;
   username: string | null;
   syncStatus: SyncStatus;
   lastSyncedAt?: number;
@@ -18,7 +20,7 @@ interface AccountContextValue {
   login: (username: string, password: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
   syncNow: () => Promise<void>;
-  exportAccountData: () => void;
+  exportAccountData: () => Promise<void>;
   deleteCloudAccount: () => Promise<{ error?: string }>;
 }
 
@@ -98,6 +100,7 @@ const fromGrammarCompletionRow = (row: Record<string, unknown>): GrammarCompleti
 
 export const AccountProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [username, setUsername] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(isSupabaseConfigured ? "idle" : "offline");
   const [lastSyncedAt, setLastSyncedAt] = useState<number>();
@@ -112,10 +115,14 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (!supabase) return undefined;
     let active = true;
-    supabase.auth.getUser().then(({ data }) => { if (active) { setUser(data.user ?? null); void loadUsername(data.user ?? null); } });
+    let receivedAuthEvent = false;
+    // Restore the local session for cached offline pages; the server validates every mutation.
+    supabase.auth.getSession().then(({ data }) => { if (active && !receivedAuthEvent) { const restoredUser = data.session?.user ?? null; setUser(restoredUser); setAuthReady(true); void loadUsername(restoredUser); } }).catch(() => { if (active) setAuthReady(true); });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      receivedAuthEvent = true;
       const nextUser = session?.user ?? null;
       setUser(nextUser);
+      setAuthReady(true);
       void loadUsername(nextUser);
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
@@ -168,6 +175,8 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
 
   const syncNow = useCallback(async () => {
     if (!supabase || !user) return;
+    // Link failures are reported by the links store and never block learning progress.
+    void usefulLinksRepository.refresh(user.id).catch(() => undefined);
     setSyncStatus("syncing");
     setError(undefined);
     const local = getProgressSnapshot();
@@ -217,27 +226,33 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [syncNow, user]);
 
-  const exportAccountData = useCallback(() => {
-    const blob = new Blob([JSON.stringify(exportProgress(), null, 2)], { type: "application/json" });
+  const exportAccountData = useCallback(async () => {
+    let usefulLinksFromCache = false;
+    if (user) await usefulLinksRepository.refresh(user.id).catch(() => { usefulLinksFromCache = true; });
+    const usefulLinks = usefulLinksRepository.getSnapshot(user?.id ?? null).links;
+    const blob = new Blob([JSON.stringify({ ...exportProgress(), usefulLinks, usefulLinksFromCache }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = `kana-progress-${new Date().toISOString().slice(0, 10)}.json`; anchor.click(); URL.revokeObjectURL(url);
-  }, []);
+  }, [user]);
 
   const deleteCloudAccount = useCallback(async () => {
     if (!supabase || !user) return { error: "No active account." };
     const { error: functionError } = await supabase.functions.invoke("delete-account");
     if (functionError) {
+      try { await usefulLinksRepository.clearCloud(user.id); }
+      catch { return { error: "Could not delete saved links. Please retry account deletion." }; }
       const { error: rpcError } = await supabase.rpc("delete_my_account_data");
       if (rpcError) return { error: rpcError.message };
     }
     clearLocalProgress();
+    usefulLinksRepository.clearCache(user.id);
     await supabase.auth.signOut();
     setUser(null);
     setUsername(null);
     return {};
   }, [user]);
 
-  const value = useMemo(() => ({ configured: isSupabaseConfigured, user, username, syncStatus, lastSyncedAt, error, createAccount, login, signOut, syncNow, exportAccountData, deleteCloudAccount }), [createAccount, deleteCloudAccount, error, exportAccountData, lastSyncedAt, login, signOut, syncNow, syncStatus, user, username]);
+  const value = useMemo(() => ({ configured: isSupabaseConfigured, user, authReady, username, syncStatus, lastSyncedAt, error, createAccount, login, signOut, syncNow, exportAccountData, deleteCloudAccount }), [authReady, createAccount, deleteCloudAccount, error, exportAccountData, lastSyncedAt, login, signOut, syncNow, syncStatus, user, username]);
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 };
 

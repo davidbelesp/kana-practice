@@ -69,7 +69,7 @@ export const searchVocabularyIndex = (
   const activeCategories = new Set(request.categories);
   const filtered = index.entries.filter((entry) => {
     const categories = entry.item.categories ?? [];
-    const categoryMatch = activeCategories.size === 0 || [...activeCategories].every((category) => categories.includes(category));
+    const categoryMatch = activeCategories.size === 0 || categories.some((category) => activeCategories.has(category));
     return categoryMatch && (!query || entry.searchText.includes(query));
   });
 

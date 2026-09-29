@@ -120,13 +120,21 @@ export const Vocabulary: React.FC = () => {
 
   useEffect(() => {
     const target = loadMoreRef.current;
-    if (!target || !hasMore || typeof IntersectionObserver === "undefined") return;
+    if (!target || !hasMore || searchState !== "ready" || typeof IntersectionObserver === "undefined") return;
+    let active = true;
     const observer = new IntersectionObserver((observations) => {
-      if (observations.some((observation) => observation.isIntersecting)) loadMore();
+      if (active && observations.some((observation) => observation.isIntersecting)) {
+        active = false;
+        observer.disconnect();
+        loadMore();
+      }
     }, { rootMargin: "480px 0px" });
     observer.observe(target);
-    return () => observer.disconnect();
-  }, [hasMore, loadMore]);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [hasMore, loadMore, searchState, visibleResults.length]);
 
   const toggleCategory = useCallback((category: DictionaryCategoryId) => {
     setActiveCategories((current) => current.includes(category)
@@ -268,14 +276,16 @@ export const Vocabulary: React.FC = () => {
             {searchState === "loading" && visibleResults.length === 0 && <div className="dictionary-results dictionary-skeleton" aria-label={t("vocabulary.loading")} aria-busy="true">{Array.from({ length: 12 }, (_, index) => <div className="dictionary-skeleton-card" key={index} />)}</div>}
             {searchState === "error" && <div className="dictionary-empty glass-panel"><span>!</span><h2>{t("vocabulary.loadError")}</h2><p>{t("vocabulary.loadErrorHint")}</p></div>}
             {searchState === "ready" && totalResults === 0 && <div className="dictionary-empty glass-panel"><span>∅</span><h2>{t("vocabulary.noResults")}</h2><p>{t("vocabulary.emptyHint")}</p><button className="btn-primary" onClick={clearSearch}>{t("vocabulary.clearFilters")}</button></div>}
-            {searchState === "ready" && totalResults > 0 && <>
+            {searchState !== "error" && visibleResults.length > 0 && <>
               <div className={`dictionary-results density-${density}`}>
                 {visibleResults.map(renderEntry)}
               </div>
-              <div ref={loadMoreRef} className="dictionary-load-more">
-                {hasMore && <button className="btn-secondary" onClick={loadMore}>{t("vocabulary.loadMore", { count: Math.min(BATCH_SIZE, totalResults - visibleResults.length) })}</button>}
-                {hasMore && <span>{t("vocabulary.moreAvailable", { count: totalResults - visibleResults.length })}</span>}
-                {!hasMore && totalResults > BATCH_SIZE && <span>{t("vocabulary.allLoaded")}</span>}
+              <div ref={loadMoreRef} className="dictionary-load-more" role="status">
+                {searchState === "loading" ? <span>{t("vocabulary.loading")}</span> : <>
+                  {hasMore && typeof IntersectionObserver === "undefined" && <button className="btn-secondary" onClick={loadMore}>{t("vocabulary.loadMore", { count: Math.min(BATCH_SIZE, totalResults - visibleResults.length) })}</button>}
+                  {hasMore && <span>{t("vocabulary.moreAvailable", { count: totalResults - visibleResults.length })}</span>}
+                  {!hasMore && totalResults > BATCH_SIZE && <span>{t("vocabulary.allLoaded")}</span>}
+                </>}
               </div>
             </>}
           </main>
