@@ -54,6 +54,7 @@ export const Numbers = () => {
   const [status, setStatus] = useState<Status>(null);
   const [score, setScore] = useState(0);
   const [attempts, setAttempts] = useState(0);
+  const [roundIndex, setRoundIndex] = useState(0);
   const [choices, setChoices] = useState<number[]>([]);
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -73,6 +74,7 @@ export const Numbers = () => {
   }, []);
 
   const startRound = useCallback((mode: QuestionMode) => {
+    setRoundIndex((value) => value + 1);
     const resolved = resolveRoundMode(mode);
     const next = randomInRange(numbersMin, numbersMax);
     setRoundMode(resolved);
@@ -180,7 +182,7 @@ export const Numbers = () => {
   }
 
   return (
-      <QuizWorkspace title={t("numbers.title")} sourceLabel="NUMBER LAB" sourceDetail={t("numbers.subtitle")} questionIndex={attempts} total={Math.max(attempts + 1, 1)} score={score} attempts={attempts} remaining={0} railContent={<><span className="quiz-rail-context-label">{t("numbers.activeMode")}</span><strong className="quiz-rail-context-value">{activeMode?.label}</strong><button className="btn-text numbers-change-mode" onClick={() => { finalizeSession(); setQuestionMode(null); }}>{t("numbers.changeMode")}</button><span className="quiz-rail-context-label">{t("numbers.range", { min: numbersMin.toLocaleString(), max: numbersMax.toLocaleString() })}</span></>} backTo="/" backLabel={t("common.back")}>
+      <QuizWorkspace title={t("numbers.title")} sourceLabel="NUMBER LAB" sourceDetail={t("numbers.subtitle")} questionIndex={attempts} fontQuestionKey={roundIndex} total={Math.max(attempts + 1, 1)} score={score} attempts={attempts} remaining={0} railContent={<><span className="quiz-rail-context-label">{t("numbers.activeMode")}</span><strong className="quiz-rail-context-value">{activeMode?.label}</strong><button className="btn-text numbers-change-mode" onClick={() => { finalizeSession(); setQuestionMode(null); }}>{t("numbers.changeMode")}</button><span className="quiz-rail-context-label">{t("numbers.range", { min: numbersMin.toLocaleString(), max: numbersMax.toLocaleString() })}</span></>} backTo="/" backLabel={t("common.back")}>
       <div className="numbers-container numbers-studio-page">
         <div className="numbers-mode-panel glass-panel numbers-inline-mode"><span className="section-kicker">{t("numbers.activeMode")}</span><strong>{activeMode?.label}</strong><button className="btn-text numbers-change-mode" onClick={() => { finalizeSession(); setQuestionMode(null); }}>{t("numbers.changeMode")}</button></div>
 
@@ -189,16 +191,16 @@ export const Numbers = () => {
             <div className="numbers-card-meta"><span>{t("numbers.roundMode", { mode: t(roundMode === "multiple-choice" ? "numbers.modeChoice" : roundMode === "text-to-number" ? "numbers.modeTextToNumber" : `numbers.mode${roundMode[0].toUpperCase()}${roundMode.slice(1)}`) })}</span><span>{t("numbers.range", { min: numbersMin.toLocaleString(), max: numbersMax.toLocaleString() })}</span></div>
 
             {roundMode === "typing" || roundMode === "text-to-number" ? <>
-              <div className="numbers-question"><span className="question-type">{t(roundMode === "text-to-number" ? "numbers.promptTextToNumber" : "numbers.prompt")}</span>{roundMode === "typing" ? <div className="numbers-display">{number.toLocaleString()}</div> : <div className="numbers-reading-hiragana numbers-text-prompt">{japanese.hiragana}</div>}</div>
+              <div className="numbers-question"><span className="question-type">{t(roundMode === "text-to-number" ? "numbers.promptTextToNumber" : "numbers.prompt")}</span>{roundMode === "typing" ? <div className="numbers-display">{number.toLocaleString()}</div> : <div className="numbers-reading-hiragana numbers-text-prompt" lang="ja">{japanese.hiragana}</div>}</div>
               <input ref={inputRef} className={classNames("numbers-input", status)} type="text" inputMode={roundMode === "text-to-number" ? "numeric" : "text"} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") handleSubmit(); }} placeholder={t(roundMode === "text-to-number" ? "numbers.numberPlaceholder" : "numbers.placeholder")} disabled={status !== null} autoComplete="off" autoCapitalize="none" />
               <div className="numbers-actions"><button className="btn-primary" onClick={handleSubmit} disabled={status === null && !input.trim()}>{status !== null ? <><ArrowRight size={16} />{t("numbers.next")}</> : <><Check size={16} />{t("quiz.actions.check")}</>}</button>{status === null && <button className="btn-secondary" onClick={() => startRound(questionMode)}><SkipForward size={15} />{t("numbers.skip")}</button>}</div>
             </> : <>
-              <div className="numbers-question"><span className="question-type">{roundMode === "listening" ? t("numbers.promptListening") : t("numbers.promptChoice")}</span><div className="numbers-reading">{japanese.romaji}</div><div className="numbers-reading-hiragana">{japanese.hiragana}</div>{roundMode === "listening" && <button className="btn-secondary listen-btn" onClick={readAloud}><Volume2 size={16} />{t("numbers.playAudio")}</button>}</div>
+              <div className="numbers-question"><span className="question-type">{roundMode === "listening" ? t("numbers.promptListening") : t("numbers.promptChoice")}</span><div className="numbers-reading">{japanese.romaji}</div><div className="numbers-reading-hiragana" lang="ja">{japanese.hiragana}</div>{roundMode === "listening" && <button className="btn-secondary listen-btn" onClick={readAloud}><Volume2 size={16} />{t("numbers.playAudio")}</button>}</div>
               <div className="numbers-choices">{choices.map((choice) => <button key={choice} className={classNames("numbers-choice-btn", { correct: status !== null && choice === number, incorrect: status !== null && choice !== number, selected: selectedChoice === choice })} onClick={() => handleChoiceSelect(choice)} disabled={status !== null}>{choice.toLocaleString()}</button>)}</div>
               {status !== null && <button className="btn-primary" onClick={() => startRound(questionMode)}><ArrowRight size={16} />{t("numbers.next")}</button>}
             </>}
 
-            <div className="numbers-feedback" aria-live="polite">{status === "correct" && <div className="feedback correct"><Check size={17} />{t("quiz.feedback.correct")}</div>}{status === "incorrect" && <div className="feedback incorrect"><span>{t("quiz.feedback.incorrect")}</span><strong>{roundMode === "text-to-number" ? number.toLocaleString() : japanese.romaji}</strong>{roundMode !== "text-to-number" && <small>{japanese.hiragana}</small>}</div>}</div>
+            <div className="numbers-feedback" aria-live="polite">{status === "correct" && <div className="feedback correct"><Check size={17} />{t("quiz.feedback.correct")}</div>}{status === "incorrect" && <div className="feedback incorrect"><span>{t("quiz.feedback.incorrect")}</span><strong>{roundMode === "text-to-number" ? number.toLocaleString() : japanese.romaji}</strong>{roundMode !== "text-to-number" && <small lang="ja">{japanese.hiragana}</small>}</div>}</div>
           </div>
         </main>
       </div>

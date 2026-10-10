@@ -159,6 +159,8 @@
     },
     "quiz": {
       "title": "Quiz Settings",
+      "randomFont": "Random font",
+      "randomFontDesc": "Vary the Japanese font between questions to practice reading different styles.",
       "length": "Questions per Quiz",
       "lengthDesc": "How many questions appear in a single quiz session",
       "types": "Enabled Question Types",

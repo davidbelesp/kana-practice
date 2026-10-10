@@ -153,6 +153,7 @@ export const Settings = () => {
                   onClick={() => {
                     updateSetting("questionsPerQuiz", DEFAULT_SETTINGS.questionsPerQuiz);
                     updateSetting("showRomaji", DEFAULT_SETTINGS.showRomaji);
+                    updateSetting("randomFont", DEFAULT_SETTINGS.randomFont);
                     updateSetting("enabledQuestionTypes", DEFAULT_SETTINGS.enabledQuestionTypes);
                     updateSetting("numbersMin", DEFAULT_SETTINGS.numbersMin);
                     updateSetting("numbersMax", DEFAULT_SETTINGS.numbersMax);
@@ -192,6 +193,26 @@ export const Settings = () => {
                     className={`toggle ${settings.showRomaji ? "on" : ""}`}
                     onClick={() => updateSetting("showRomaji", !settings.showRomaji)}
                     aria-label="Toggle show romaji"
+                  >
+                    <span className="toggle-thumb" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <div className="setting-info">
+                  <span className="setting-label" id="random-font-label">{t("settings.quiz.randomFont")}</span>
+                  <span className="setting-desc" id="random-font-description">{t("settings.quiz.randomFontDesc")}</span>
+                </div>
+                <div className="setting-control">
+                  <button
+                    type="button"
+                    className={`toggle ${settings.randomFont ? "on" : ""}`}
+                    role="switch"
+                    aria-checked={settings.randomFont}
+                    aria-labelledby="random-font-label"
+                    aria-describedby="random-font-description"
+                    onClick={() => updateSetting("randomFont", !settings.randomFont)}
                   >
                     <span className="toggle-thumb" />
                   </button>

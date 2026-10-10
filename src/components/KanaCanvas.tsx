@@ -183,7 +183,7 @@ export const KanaCanvas = forwardRef<KanaCanvasRef, KanaCanvasProps>(
     return (
       <div className={`kana-canvas-container canvas-variant-${variant}`}>
         <div className="canvas-wrapper">
-          {isRevealed && <div className="ghost-overlay">{targetChar}</div>}
+          {isRevealed && <div className="ghost-overlay" lang="ja">{targetChar}</div>}
 
           {showFeedback && isPassing && !isRevealed && (
             <div className="passing-indicator" aria-live="polite">✓</div>

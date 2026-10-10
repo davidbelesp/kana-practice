@@ -167,8 +167,8 @@ export const VocabularyQuiz = () => {
         <main className="glass-panel vocabulary-question-card">
           <div className="vocabulary-question-prompt">
             <span>{t("vocabulary.quiz.chooseMeaning")}</span>
-            <strong>{currentQuestion.japanese}</strong>
-            <p>{currentQuestion.hiragana} <i>/ {currentQuestion.romaji || "—"}</i></p>
+            <strong lang="ja">{currentQuestion.japanese}</strong>
+            <p><span lang="ja">{currentQuestion.hiragana}</span> <i>/ {currentQuestion.romaji || "—"}</i></p>
           </div>
           <div className="vocabulary-answer-grid" role="group" aria-label={t("vocabulary.quiz.chooseMeaning")}>
             {currentQuestion.options.map((option) => {

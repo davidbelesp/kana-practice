@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowLeft, CheckCircle2, CircleAlert, Gauge, Target } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AppShell } from "../ui/AppShell";
+import { QuizFontScope } from "./QuizFontScope";
 import "./QuizWorkspace.css";
 
 interface QuizWorkspaceProps {
@@ -9,6 +10,7 @@ interface QuizWorkspaceProps {
   sourceLabel: string;
   sourceDetail?: string;
   questionIndex: number;
+  fontQuestionKey?: number;
   total: number;
   score: number;
   attempts: number;
@@ -26,6 +28,7 @@ export const QuizWorkspace = ({
   sourceLabel,
   sourceDetail,
   questionIndex,
+  fontQuestionKey = questionIndex,
   total,
   score,
   attempts,
@@ -54,7 +57,7 @@ export const QuizWorkspace = ({
         </header>
 
         <div className="quiz-workspace-layout">
-          <main className="quiz-workspace-main" aria-live="polite">{children}</main>
+          <QuizFontScope key={fontQuestionKey}>{children}</QuizFontScope>
           <aside className="quiz-session-rail" aria-label={t("quiz.sessionSummary")}>
             <div className="quiz-rail-progress glass-panel">
               <div className="quiz-rail-eyebrow"><span>{t("quiz.sessionProgress")}</span><strong>{Math.min(questionIndex + 1, total)} / {total}</strong></div>

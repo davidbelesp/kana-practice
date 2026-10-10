@@ -5,6 +5,7 @@ import { Play, Eye, EyeOff } from "lucide-react";
 import type { QuizQuestion } from "../types/QuizTypes";
 import type { KanaCanvasRef } from "./KanaCanvas";
 import { speakJapanese } from "../utils/speechUtils";
+import { japaneseTextLanguage } from "../utils/japaneseText";
 import { useNotification } from "../contexts/NotificationContext";
 import "./QuizCard.css";
 
@@ -113,6 +114,7 @@ export const QuizCard = memo(({
             <button
               key={idx}
               className={classNames("option-btn", stateClass)}
+              lang={japaneseTextLanguage(opt)}
               onClick={() => handleOptionClick(opt)}
               disabled={isSubmitted}
             >
@@ -139,6 +141,7 @@ export const QuizCard = memo(({
             <div
               key={idx}
               className={classNames("seq-slot", { filled: !!char })}
+              lang={japaneseTextLanguage(char ?? "")}
               onClick={() => char && handleSlotClick(idx)}
               style={{
                 cursor: isSubmitted ? "default" : char ? "pointer" : "default",
@@ -155,6 +158,7 @@ export const QuizCard = memo(({
               <button
                 key={idx}
                 className="pool-btn"
+                lang={japaneseTextLanguage(char)}
                 onClick={() => handlePoolClick(char)}
                 disabled={isSubmitted}
               >
@@ -206,7 +210,7 @@ export const QuizCard = memo(({
         </div>
 
         <div className="listening-hint-container">
-          <div className={classNames("listening-hint-text", { visible: showHint })}>
+          <div className={classNames("listening-hint-text", { visible: showHint })} lang={japaneseTextLanguage(question.hint || question.prompt)}>
             {question.hint || question.prompt}
           </div>
         </div>
@@ -243,7 +247,7 @@ export const QuizCard = memo(({
     >
       <div className="quiz-question">
         <span className="question-type">{getPromptLabel()}</span>
-        {!isListening && <div className="main-char">{question.prompt}</div>}
+        {!isListening && <div className="main-char" lang={japaneseTextLanguage(question.prompt)}>{question.prompt}</div>}
       </div>
 
       {isSequence
@@ -280,7 +284,7 @@ export const QuizCard = memo(({
           <div className="feedback incorrect">
             <div className="feedback-content">
               <span>{t("quiz.feedback.incorrect")}</span>
-              <span className="answer">
+              <span className="answer" lang={japaneseTextLanguage(Array.isArray(question.correctAnswer) ? question.correctAnswer.join("") : question.correctAnswer)}>
                 {Array.isArray(question.correctAnswer)
                   ? question.correctAnswer.join("")
                   : question.correctAnswer}

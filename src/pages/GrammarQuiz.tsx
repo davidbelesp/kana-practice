@@ -6,6 +6,7 @@ import { QuizWorkspace } from "../components/quiz/QuizWorkspace";
 import { getGrammarLesson, getGrammarTrack, getLegacyGrammarRedirect, type GrammarExercise, type GrammarExerciseSetId, type GrammarLocale } from "../data/grammar";
 import { recordCompletedSession, recordGrammarPartCompletion, recordItemResults } from "../utils/progressRepository";
 import { isGrammarPassingScore } from "../utils/grammarCompletion";
+import { japaneseTextLanguage } from "../utils/japaneseText";
 import "./GrammarQuiz.css";
 
 const localeFor = (language: string): GrammarLocale => language.toLowerCase().startsWith("es") ? "es" : "en";
@@ -145,7 +146,7 @@ export const GrammarQuiz = () => {
       <div className="grammar-quiz-meta"><span>{t("grammar.question", { current: questionIndex + 1, total: deck.length })}</span><span className={`grammar-difficulty is-${currentQuestion.difficulty}`}>{t(`grammar.difficulty.${currentQuestion.difficulty}`)}</span><span>{t("grammar.questionsRemaining", { count: deck.length - questionIndex - 1 })}</span></div>
       <article className={`grammar-question-card glass-panel ${isCorrect === true ? "is-correct" : isCorrect === false ? "is-incorrect" : ""}`}>
         <div className="grammar-question-label">{questionInstruction}</div>
-        <p className="grammar-question-sentence" lang={/[\u3040-\u30ff\u3400-\u9fff]/.test(currentQuestion.sentence) ? "ja" : undefined}>{currentQuestion.promptKind === "choice" ? currentQuestion.sentence : currentQuestion.sentence.split("___").map((part, index, parts) => <span key={`${part}-${index}`}>{part}{index < parts.length - 1 && <strong className="grammar-blank">?</strong>}</span>)}</p>
+        <p className="grammar-question-sentence" lang={japaneseTextLanguage(currentQuestion.sentence)}>{currentQuestion.promptKind === "choice" ? currentQuestion.sentence : currentQuestion.sentence.split("___").map((part, index, parts) => <span key={`${part}-${index}`}>{part}{index < parts.length - 1 && <strong className="grammar-blank">?</strong>}</span>)}</p>
         <div className="grammar-translation-hint">
           <button
             type="button"
@@ -160,7 +161,7 @@ export const GrammarQuiz = () => {
           <p id={translationId} className="grammar-question-translation" hidden={!isTranslationVisible}>{currentQuestion.translation[locale]}</p>
         </div>
         <div className="grammar-answer-grid" role="group" aria-label={questionInstruction}>
-          {currentQuestion.options.map((option) => { const correct = isAnswered && option === currentQuestion.answer; const incorrect = isAnswered && option === selectedAnswer && option !== currentQuestion.answer; return <button type="button" key={option} className={`grammar-answer-option ${correct ? "is-correct" : ""} ${incorrect ? "is-incorrect" : ""}`} onClick={() => handleAnswer(option)} disabled={isAnswered} aria-pressed={selectedAnswer === option}>{correct ? <CheckCircle2 size={17} /> : incorrect ? <XCircle size={17} /> : <span className="grammar-option-dot" />}<span>{option}</span></button>; })}
+          {currentQuestion.options.map((option) => { const correct = isAnswered && option === currentQuestion.answer; const incorrect = isAnswered && option === selectedAnswer && option !== currentQuestion.answer; return <button type="button" key={option} className={`grammar-answer-option ${correct ? "is-correct" : ""} ${incorrect ? "is-incorrect" : ""}`} onClick={() => handleAnswer(option)} disabled={isAnswered} aria-pressed={selectedAnswer === option}>{correct ? <CheckCircle2 size={17} /> : incorrect ? <XCircle size={17} /> : <span className="grammar-option-dot" />}<span lang={japaneseTextLanguage(option)}>{option}</span></button>; })}
         </div>
         <div className="grammar-quiz-feedback" role="status" aria-live="polite">{isAnswered && <><strong>{isCorrect ? t("grammar.correct") : t("grammar.incorrect")}</strong><span>{currentQuestion.explanation[locale]}</span>{!isCorrect && <em>{t("grammar.correctAnswer", { answer: currentQuestion.answer })}</em>}</>}</div>
         <button className="btn-primary grammar-next-button" type="button" ref={nextButtonRef} onClick={handleNext} disabled={!isAnswered}>{questionIndex === deck.length - 1 ? t("grammar.finish") : t("grammar.next")}<ArrowRight size={16} /></button>

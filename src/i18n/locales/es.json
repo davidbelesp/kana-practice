@@ -159,6 +159,8 @@
     },
     "quiz": {
       "title": "Ajustes del Quiz",
+      "randomFont": "Fuente aleatoria",
+      "randomFontDesc": "Alterna la fuente japonesa entre preguntas para practicar la lectura con distintos estilos.",
       "length": "Preguntas por Quiz",
       "lengthDesc": "Cuántas preguntas aparecen en una sesión de quiz",
       "types": "Tipos de Preguntas Habilitados",

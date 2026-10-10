@@ -36,6 +36,7 @@ export interface AppSettings {
   // Quiz
   questionsPerQuiz: 10 | 20 | 30 | 60;
   showRomaji: boolean;
+  randomFont: boolean;
   enabledQuestionTypes: QuestionType[];
 
   // Appearance
@@ -58,6 +59,7 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   questionsPerQuiz: 20,
   showRomaji: false,
+  randomFont: true,
   enabledQuestionTypes: [...ALL_QUESTION_TYPES],
   theme: "default",
   customTheme: {
