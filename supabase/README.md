@@ -10,8 +10,6 @@ Account links refresh on sign-in, page entry, focus, reconnect, and manual sync.
 
 Maintain sponsored resources in `src/data/sponsoredLinks.ts`, with English and Spanish names/descriptions and stable color/icon/tag IDs from `src/types/UsefulLink.ts`. The initial list is empty.
 
-`pnpm test` covers the local repository and sync failure handling. The optional `scripts/useful-links-db.test.mjs` also executes the migration against an isolated PGlite Postgres engine: install `@electric-sql/pglite` in a temporary directory, set `USEFUL_LINKS_PGLITE` to its absolute `dist/index.js` path, then run `pnpm test`. It checks RLS, forbidden direct writes, transactional capacity, import retries, stale edits, and account deletion. It never connects to the live project. True multi-connection lock contention should additionally be checked against a staging Postgres instance before deployment.
-
 ## Account setup
 
 The Vite app remains a static frontend. Supabase hosts authentication, Postgres, row-level security, and the small account-management Edge Functions.

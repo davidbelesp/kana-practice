@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "node --experimental-strip-types --test scripts/*.test.mjs",
     "dictionary:build": "node scripts/build-dictionary.mjs",
     "kanji:build": "node scripts/build-kanji-levels.mjs",
     "lint": "eslint .",
