@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
+import React, { useCallback, useId } from "react";
+import { ModalDialog } from "./ui/ModalDialog";
 import { useTranslation } from "react-i18next";
 import type { KanjiChar } from "../data/kanjiTypes";
 import { useNotification } from "../contexts/NotificationContext";
@@ -14,7 +14,7 @@ interface KanjiModalProps {
 export const KanjiModal: React.FC<KanjiModalProps> = ({ kanji, level, onClose }) => {
   const { t } = useTranslation(["translation", "kanji_meanings"]);
   const { showNotification } = useNotification();
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   const translatedMeaning = t(`kanji_meanings:${kanji.char}`, { defaultValue: kanji.meaning });
 
   const handleCopy = useCallback(async () => {
@@ -39,33 +39,14 @@ export const KanjiModal: React.FC<KanjiModalProps> = ({ kanji, level, onClose })
     }
   }, [kanji.char, showNotification, t]);
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    window.requestAnimationFrame(() => closeButtonRef.current?.focus());
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      previouslyFocused?.focus();
-    };
-  }, [onClose]);
-
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
-    <div className="kanji-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="kanji-modal-content" role="dialog" aria-modal="true" aria-labelledby="kanji-modal-title">
+  return (
+    <ModalDialog className="kanji-modal-content" labelledBy={titleId} initialFocus=".kanji-modal-close" onClose={onClose}>
         <header className="kanji-modal-header">
           <div className="kanji-modal-topline">
             <span className="kanji-modal-eyebrow">{t("kanji.details")}</span>
             <div className="kanji-modal-header-actions">
               {level && <span className="kanji-modal-level">JLPT {level}</span>}
               <button
-                ref={closeButtonRef}
                 type="button"
                 className="kanji-modal-close"
                 onClick={onClose}
@@ -81,7 +62,7 @@ export const KanjiModal: React.FC<KanjiModalProps> = ({ kanji, level, onClose })
             </button>
             <div>
               <p className="kanji-modal-label">{t("kanji.meaning")}</p>
-              <h2 id="kanji-modal-title">{translatedMeaning}</h2>
+              <h2 id={titleId}>{translatedMeaning}</h2>
             </div>
           </div>
         </header>
@@ -121,8 +102,6 @@ export const KanjiModal: React.FC<KanjiModalProps> = ({ kanji, level, onClose })
             </div>
           </div>
         </div>
-      </section>
-    </div>,
-    document.body,
+      </ModalDialog>
   );
 };

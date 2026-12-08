@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HiraganaTable } from "../components/HiraganaTable";
@@ -24,11 +24,10 @@ export const Home = () => {
   const { settings } = useSettings();
   const [selectedChars, setSelectedChars] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>("hiragana");
-  const [stats, setStats] = useState<Record<string, KanaStat>>({});
   const progressSnapshot = useProgressSnapshot();
   const navigate = useNavigate();
 
-  useEffect(() => {
+  const stats = useMemo(() => {
     const currentStats: Record<string, KanaStat> = {};
     Object.values(progressSnapshot.items)
       .filter((item) => item.domain === "kana")
@@ -42,8 +41,8 @@ export const Home = () => {
           lastPlayed: item.lastTrainedAt,
         };
     });
-    setStats(currentStats);
-  }, [progressSnapshot.items, progressSnapshot.updatedAt, settings.masteryThreshold]);
+    return currentStats;
+  }, [progressSnapshot.items]);
 
   const currentData = useMemo(
     () => (activeTab === "hiragana" ? hiraganaData : katakanaData),

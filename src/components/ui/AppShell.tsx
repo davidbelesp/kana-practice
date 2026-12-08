@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { ModalDialog } from "./ModalDialog";
 import { PrefetchLink } from "./PrefetchLink";
 import { useAccount } from "../../contexts/AccountContext";
 import {
@@ -57,12 +58,15 @@ export interface AppShellChromeProps {
 const isRouteActive = (pathname: string, to: string) =>
   to === "/" ? pathname === "/" : pathname.startsWith(to);
 
-const Brand = ({ onClick }: { onClick?: () => void }) => (
-  <PrefetchLink to="/" className="global-brand" onClick={onClick} aria-label="Kana Practice home">
-    <span className="global-brand-mark">か</span>
+const Brand = ({ onClick }: { onClick?: () => void }) => {
+  const { t } = useTranslation();
+  return (
+  <PrefetchLink to="/" className="global-brand" onClick={onClick} aria-label={`kana practice · ${t("common.home")}`}>
+    <span className="global-brand-mark" lang="ja" aria-hidden="true">か</span>
     <span><strong>kana</strong><small>practice / studio</small></span>
   </PrefetchLink>
-);
+  );
+};
 
 const ShellChrome: React.FC<AppShellChromeProps> = ({
   title,
@@ -75,30 +79,19 @@ const ShellChrome: React.FC<AppShellChromeProps> = ({
   const { user, username } = useAccount();
   const location = useLocation();
   const navigate = useNavigate();
-  const [isOpen, setIsOpen] = useState(false);
-  const close = useCallback(() => setIsOpen(false), []);
+  const [drawerLocation, setDrawerLocation] = useState<string | null>(null);
+  const isOpen = drawerLocation === location.key;
+  const close = useCallback(() => setDrawerLocation(null), []);
   const isFocus = mode === "focus";
   const accountLabel = username ?? user?.email ?? t("nav.accountAvatar");
   const accountInitial = (username?.[0] ?? user?.email?.[0] ?? "?").toUpperCase();
-
-  useEffect(() => { setIsOpen(false); }, [location.pathname]);
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, close]);
-  useEffect(() => {
-    document.body.style.overflow = isOpen ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
-  }, [isOpen]);
 
   const links = useMemo(() => NAV_LINKS.map(({ to, labelKey, Icon }) => ({
     to, label: t(labelKey), Icon, active: isRouteActive(location.pathname, to),
   })), [location.pathname, t]);
 
   const sidebarLinks = links.map(({ to, label, Icon, active }) => (
-    <PrefetchLink key={to} to={to} className={`studio-nav-link ${active ? "active" : ""}`}>
+    <PrefetchLink key={to} to={to} aria-current={active ? "page" : undefined} className={`studio-nav-link ${active ? "active" : ""}`}>
       <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
       <span>{label}</span>
       {active && <i aria-hidden="true" />}
@@ -122,7 +115,7 @@ const ShellChrome: React.FC<AppShellChromeProps> = ({
       )}
 
       <nav className={`navbar ${isFocus ? "navbar-focus" : ""}`} aria-label={title}>
-        {!isFocus && <button className="btn-icon navbar-hamburger" onClick={() => setIsOpen(true)} aria-label={t("nav.openMenu")}><Menu size={19} strokeWidth={1.8} /></button>}
+        {!isFocus && <button className="btn-icon navbar-hamburger" onClick={() => setDrawerLocation(location.key)} aria-haspopup="dialog" aria-expanded={isOpen} aria-label={t("nav.openMenu")}><Menu size={19} strokeWidth={1.8} /></button>}
         {isFocus && <Brand />}
         <div className="navbar-context"><span>{isFocus ? "STUDIO / FOCUS" : "STUDIO /"}</span><strong>{title}</strong></div>
         <div className="navbar-center">{centerSlot}</div>
@@ -137,19 +130,18 @@ const ShellChrome: React.FC<AppShellChromeProps> = ({
 
       {!isFocus && (
         <>
-          <div className={`navbar-overlay ${isOpen ? "visible" : ""}`} onClick={close} aria-hidden="true" />
-          <aside className={`navbar-drawer ${isOpen ? "open" : ""}`} aria-label={t("nav.navigation")} aria-hidden={!isOpen}>
+          {isOpen && <ModalDialog className="navbar-drawer open" label={t("nav.navigation")} onClose={close} initialFocus=".drawer-header button">
             <div className="drawer-header"><Brand onClick={close} /><button className="btn-icon" onClick={close} aria-label={t("nav.closeMenu")}><X size={19} /></button></div>
-            <nav className="drawer-nav">{links.map(({ to, label, Icon, active }) => <PrefetchLink key={to} to={to} className={`drawer-link ${active ? "active" : ""}`} onClick={close}><Icon size={17} /><span>{label}</span></PrefetchLink>)}
+            <nav className="drawer-nav">{links.map(({ to, label, Icon, active }) => <PrefetchLink key={to} to={to} aria-current={active ? "page" : undefined} className={`drawer-link ${active ? "active" : ""}`} onClick={close}><Icon size={17} /><span>{label}</span></PrefetchLink>)}
               <div className="drawer-account-actions">
                 {user ? <PrefetchLink to="/settings?tab=account" className="drawer-account-link" onClick={close}><span className="account-avatar account-avatar-small">{accountInitial}</span><span>{accountLabel}</span></PrefetchLink> : <><PrefetchLink to="/create-account" className="drawer-link" onClick={close}>{t("nav.signIn")}</PrefetchLink><PrefetchLink to="/login" className="drawer-link" onClick={close}>{t("nav.login")}</PrefetchLink></>}
                 <PrefetchLink to="/settings" className="drawer-link" onClick={close}><Settings size={17} /><span>{t("common.settings")}</span></PrefetchLink>
               </div>
             </nav>
-          </aside>
+          </ModalDialog>}
           <nav className="mobile-dock" aria-label={t("nav.navigation")}>
-            {[links[0], links[1], links[2], links[6]].map(({ to, label, Icon, active }) => <PrefetchLink key={to} to={to} className={active ? "active" : ""}><Icon size={18} /><span>{label}</span></PrefetchLink>)}
-            <button onClick={() => setIsOpen(true)} aria-label={t("nav.openMenu")}><Menu size={18} /><span>{t("nav.more")}</span></button>
+            {[links[0], links[1], links[2], links[6]].map(({ to, label, Icon, active }) => <PrefetchLink key={to} to={to} aria-current={active ? "page" : undefined} className={active ? "active" : ""}><Icon size={18} /><span>{label}</span></PrefetchLink>)}
+            <button onClick={() => setDrawerLocation(location.key)} aria-haspopup="dialog" aria-expanded={isOpen}><Menu aria-hidden="true" size={18} /><span>{t("nav.more")}</span></button>
           </nav>
         </>
       )}
@@ -157,11 +149,15 @@ const ShellChrome: React.FC<AppShellChromeProps> = ({
   );
 };
 
+const SkipToMain = () => {
+  const { t } = useTranslation();
+  return <a className="studio-skip-link" href="#main-content">{t("common.skipToMain")}</a>;
+};
+
 export const AppShell: React.FC<AppShellProps> = ({ children, className = "", ...chromeProps }) => (
   <div className={`studio-shell studio-shell-${chromeProps.mode ?? "app"} ${className}`}>
+    <SkipToMain />
     <ShellChrome {...chromeProps} />
-    <main className="studio-main">{children}</main>
+    <main id="main-content" tabIndex={-1} className="studio-main">{children}</main>
   </div>
 );
-
-export const AppShellChrome: React.FC<AppShellChromeProps> = (props) => <ShellChrome {...props} />;

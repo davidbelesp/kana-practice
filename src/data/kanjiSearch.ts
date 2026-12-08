@@ -28,7 +28,7 @@ export const normalizeKanjiSearchText = (value: string) => value
   .normalize("NFKC")
   .toLocaleLowerCase()
   .replace(/[ーｰ]/g, "")
-  .replace(/[\s\-‐‑‒–—_.,/\\()[\]{}'\"]+/g, "")
+  .replace(/[\s\-‐‑‒–—_.,/\\()[\]{}'"]+/g, "")
   .trim();
 
 const loadSearchSources = async () => {

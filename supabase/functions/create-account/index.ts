@@ -1,80 +1,40 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { accountHandler, createAccountClients, readAccountJson, usernamePattern } from "../_shared/account.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-const json = (body: Record<string, unknown>, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-
-const fail = (code: string, status = 400) => json({ error: code }, status);
-
-Deno.serve(async (request) => {
-  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-
-  let body: { username?: string; recoveryEmail?: string; password?: string; inviteKey?: string };
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: "Invalid request" }, 400);
+Deno.serve(accountHandler(async (request, json) => {
+  const body = await readAccountJson(request);
+  const username = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
+  const email = typeof body?.recoveryEmail === "string" ? body.recoveryEmail.trim() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  if (!usernamePattern.test(username) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254
+    || password.length < 8 || password.length > 1024) {
+    return json({ error: "invalid_account_details" }, 400);
   }
 
-  const username = body.username?.trim().toLowerCase() ?? "";
-  const recoveryEmail = body.recoveryEmail?.trim() ?? "";
-  const password = body.password ?? "";
-  const inviteKey = body.inviteKey?.trim() ?? "";
+  const clients = createAccountClients();
+  if (!clients) return json({ error: "account_service_unavailable" }, 503);
+  const { admin } = clients;
+  const { data: globallyAllowed, error: limitError } = await admin.rpc("consume_account_request", { p_bucket: "enroll", p_limit: 45 });
+  if (limitError) return json({ error: "database_not_ready" }, 503);
+  if (globallyAllowed !== true) return json({ error: "signup_rate_limited" }, 429);
 
-  if (!/^[a-z0-9_-]{3,24}$/.test(username) || password.length < 8 || !recoveryEmail || !inviteKey) {
-    return json({ error: "Invalid account details" }, 400);
-  }
+  const profile = await admin.from("profiles").select("user_id").eq("username", username).maybeSingle();
+  if (profile.error) return json({ error: "database_not_ready" }, 503);
+  if (profile.data) return json({ error: "username_taken" }, 400);
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceRoleKey) return json({ error: "Account service is not configured" }, 500);
-
-  const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-  const { data: existingProfile, error: profileLookupError } = await admin
-    .from("profiles")
-    .select("user_id")
-    .ilike("username", username)
-    .maybeSingle();
-  if (profileLookupError) {
-    console.error("create-account profile lookup failed", profileLookupError.message);
-    return fail("database_not_ready", 500);
-  }
-  if (existingProfile) return fail("username_taken");
-
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    email: recoveryEmail,
-    password,
-    email_confirm: true,
-    user_metadata: { username },
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { username } });
+  if (created.error || !created.data.user) return json({ error: "account_creation_unavailable" }, 400);
+  const userId = created.data.user.id;
+  const { error: registrationError } = await admin.rpc("register_account_profile", {
+    p_user_id: userId, p_username: username,
   });
-  if (createError || !created.user) {
-    console.error("create-account Auth user creation failed", createError?.message ?? "missing user");
-    return fail("account_creation_unavailable");
+  if (!registrationError) return json({ ok: true });
+
+  const rollback = await admin.auth.admin.deleteUser(userId);
+  if (rollback.error) {
+    console.error("Could not roll back an unactivated account", userId);
+    return json({ error: "account_creation_unavailable" }, 503);
   }
-
-  const { data: activated, error: activationError } = await admin.rpc("activate_account_for_user", {
-    p_user_id: created.user.id,
-    p_code: inviteKey,
-    p_username: username,
-  });
-
-  if (activationError) {
-    console.error("create-account activation RPC failed", activationError.message);
-    await admin.auth.admin.deleteUser(created.user.id);
-    return fail("database_not_ready", 500);
-  }
-
-  if (activated !== true) {
-    console.warn("create-account invite rejected or already used");
-    await admin.auth.admin.deleteUser(created.user.id);
-    return fail("invite_invalid_or_used");
-  }
-
-  return json({ ok: true });
-});
+  return registrationError.code === "23505"
+    ? json({ error: "username_taken" }, 409)
+    : json({ error: "database_not_ready" }, 503);
+}));

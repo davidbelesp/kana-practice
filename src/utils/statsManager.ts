@@ -1,5 +1,7 @@
 import { getKanaProgressScore, isKanaMastered, normalizeKanaMasteryThreshold } from "./kanaMastery";
 
+import { readLearningValue, writeLearningValue } from "./learningStorage";
+
 export interface KanaStat {
   char: string;
   correct: number;
@@ -20,48 +22,41 @@ const STORAGE_KEY = "kana_stats";
 const HISTORY_KEY = "quiz_history";
 const MASTERED_KEY = "kanas_mastered";
 
-let statsCache: Record<string, KanaStat> | null = null;
-let masteredCache: Record<string, boolean> | null = null;
+
 
 const readStats = (): Record<string, KanaStat> => {
-  if (statsCache !== null) return statsCache;
-  const json = localStorage.getItem(STORAGE_KEY);
+  const json = readLearningValue(STORAGE_KEY);
   if (!json) return {};
   try {
-    statsCache = JSON.parse(json);
-    return statsCache ?? {};
+    return JSON.parse(json) ?? {};
   } catch {
     return {};
   }
 };
 
 const readMastered = (): Record<string, boolean> => {
-  if (masteredCache !== null) return masteredCache;
-  const json = localStorage.getItem(MASTERED_KEY);
+  const json = readLearningValue(MASTERED_KEY);
   if (!json) return {};
   try {
-    masteredCache = JSON.parse(json);
-    return masteredCache ?? {};
+    return JSON.parse(json) ?? {};
   } catch {
     return {};
   }
 };
 
 const writeStats = (stats: Record<string, KanaStat>) => {
-  statsCache = stats;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+  writeLearningValue(STORAGE_KEY, JSON.stringify(stats));
 };
 
 const writeMastered = (mastered: Record<string, boolean>) => {
-  masteredCache = mastered;
-  localStorage.setItem(MASTERED_KEY, JSON.stringify(mastered));
+  writeLearningValue(MASTERED_KEY, JSON.stringify(mastered));
 };
 
 const kanaMasteryScore = (stat: KanaStat): number => getKanaProgressScore(stat.streak);
 
 const getStoredMasteryThreshold = (): number => {
   try {
-    const settings = JSON.parse(localStorage.getItem("app_settings") ?? "{}") as { masteryThreshold?: number };
+    const settings = JSON.parse(readLearningValue("app_settings") ?? "{}") as { masteryThreshold?: number };
     return normalizeKanaMasteryThreshold(Number(settings.masteryThreshold ?? 50));
   } catch {
     return 50;
@@ -144,7 +139,7 @@ export const saveStatResultsBatch = (results: Array<{ char: string; isCorrect: b
 };
 
 export const getHistory = (): QuizResult[] => {
-  const json = localStorage.getItem(HISTORY_KEY);
+  const json = readLearningValue(HISTORY_KEY);
   if (!json) return [];
   try {
     return JSON.parse(json);
@@ -164,7 +159,7 @@ export const saveQuizHistory = (correct: number, wrong: number) => {
   history.unshift(result);
   if (history.length > 100) history.pop();
 
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+  writeLearningValue(HISTORY_KEY, JSON.stringify(history));
 };
 
 export const getAggregates = () => {
@@ -234,7 +229,7 @@ export function digitGroup(n: number): string {
 }
 
 export const getNumberStats = (): Record<string, NumberGroupStat> => {
-  const json = localStorage.getItem(NUMBER_STATS_KEY);
+  const json = readLearningValue(NUMBER_STATS_KEY);
   if (!json) return {};
   try { return JSON.parse(json); } catch { return {}; }
 };
@@ -246,7 +241,7 @@ export const saveNumberResult = (n: number, isCorrect: boolean): void => {
   if (isCorrect) current.correct++;
   else current.incorrect++;
   stats[key] = current;
-  localStorage.setItem(NUMBER_STATS_KEY, JSON.stringify(stats));
+  writeLearningValue(NUMBER_STATS_KEY, JSON.stringify(stats));
 };
 
 export const getWeakestChars = (limit: number = 10, filterChars?: string[], statsOverride?: Record<string, KanaStat>): string[] => {

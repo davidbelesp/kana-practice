@@ -145,7 +145,7 @@ export const generateQuestion = (
     }
 
     case "pair-match": {
-      let c1 = getRandomItem(pool);
+      const c1 = getRandomItem(pool);
       let c2 = getRandomItem(pool);
       if (pool.length >= 2) {
         while (c1.char === c2.char) {

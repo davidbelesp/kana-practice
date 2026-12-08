@@ -1,4 +1,5 @@
 {
+  "seo": {"homeTitle":"Práctica de japonés","canvasDescription":"Practica la escritura de hiragana, katakana y kanji en un lienzo interactivo."},
   "usefulLinks": {
     "title": "Enlaces útiles",
     "eyebrow": "Tu estantería de aprendizaje",
@@ -54,6 +55,8 @@
     }
   },
   "common": {
+    "skipToMain": "Ir al contenido principal",
+    "opensNewTab": "Se abre en una pestaña nueva",
     "back": "Atrás",
     "clear": "Limpiar",
     "all": "Todo",
@@ -69,6 +72,8 @@
     "close": "Cerrar"
   },
   "loading": {
+    "notFoundTitle": "Página no encontrada",
+    "notFoundDescription": "Esta dirección no corresponde a una página de Kana Studio.",
     "page": "Cargando {{title}}",
     "chart": "Cargando gráfico de actividad",
     "errorTitle": "No se pudo cargar esta página",
@@ -76,6 +81,7 @@
     "reload": "Recargar aplicación"
   },
   "index": {
+    "studio": {"overview":"Resumen","eyebrow":"Tu próxima sesión","headingFirst":"Encuentra tu","headingAccent":"ritmo","headingLast":"en japonés.","heroDescription":"Un espacio para practicar los caracteres, las palabras y las estructuras que quieres recordar.","summary":"Resumen de aprendizaje","accuracy":"Precisión","mastered":"Dominados","sessions":"Sesiones","weekly":"Ritmo semanal","answers":"{{count}} respuestas","start":"Empieza hoy","allTime":"Total","momentum":"Mantén el ritmo","firstSession":"Una sesión es un gran comienzo","explore":"Elige qué practicar","progress":"Tu progreso","mastery":"{{label}}: {{mastered}} de {{total}} dominados","numbers":"Domina los","numbersAccent":"números.","tryNumbers":"Practicar números"},
     "titlePrefix": "日本語の",
     "titleSuffix": "Hub",
     "subtitle": "Domina el japonés con herramientas interactivas",
@@ -126,6 +132,7 @@
       "account": "Cuenta"
     },
     "appearance": {
+      "contrastWarning": "Aumenta el contraste entre el texto, los acentos y las superficies para usar esta paleta. Los colores de Studio siguen activos durante la edición.",
       "title": "Ajustes de Apariencia",
       "default": "Lima / Ámbar",
       "accentColor": "Color de Acento",
@@ -212,15 +219,14 @@
       "weakestDesc": "Cuántos caracteres incluir al practicar los 'Más Débiles'"
     },
     "account": {
+      "importGuestConfirm": "¿Copiar el historial de invitado de este navegador a tu cuenta? Impórtalo solo si te pertenece.",
+      "importGuestProgress": "Importar progreso de invitado",
       "title": "Cuenta privada",
       "description": "Mantén tu progreso disponible en todos tus dispositivos sin perder el modo offline.",
       "notConfigured": "Las cuentas aún no están configuradas en esta instalación. El progreso local seguirá funcionando.",
       "signedInAs": "Sesión iniciada como",
       "email": "Correo electrónico",
       "emailDescription": "Tu correo de recuperación sirve para que el propietario pueda ayudarte a recuperar la contraseña.",
-      "inviteKey": "Clave de invitación del propietario",
-      "inviteDescription": "Solo es necesaria al crear una cuenta nueva.",
-      "invitePlaceholder": "Pega la clave del propietario",
       "guestDescription": "Tus datos de aprendizaje están guardados localmente. Crea una cuenta para sincronizarlos entre dispositivos.",
       "signOut": "Cerrar sesión",
       "syncNow": "Sincronizar ahora",
@@ -249,16 +255,12 @@
     "createTitle": "Crear cuenta",
     "createHeading": "Lleva tu progreso contigo.",
     "createDescription": "Crea una cuenta privada del Studio y conserva tu historial de aprendizaje donde practiques.",
-    "createSubtitle": "Se necesita una clave del propietario para acceder a la beta.",
+    "createSubtitle": "Elige un nombre de usuario e indica un correo para recuperar tu contraseña.",
     "notConfigured": "Las cuentas aún no están configuradas. El progreso de invitado seguirá funcionando localmente.",
     "username": "Nombre de usuario",
     "recoveryEmail": "Correo de recuperación",
     "password": "Contraseña",
     "confirmPassword": "Confirmar contraseña",
-    "inviteKey": "Clave de invitación",
-    "invitePlaceholder": "Clave del propietario",
-    "inviteInfoLabel": "Información sobre la clave",
-    "inviteInfo": "Esta clave es necesaria para crear una cuenta nueva y solo la proporciona el propietario. Contacta con contact@davidbelesp.com para acceder a la beta.",
     "passwordMismatch": "Las contraseñas no coinciden.",
     "loginAction": "Iniciar sesión",
     "createAction": "Crear cuenta",
@@ -268,20 +270,21 @@
     "passwordRecovery": "Por ahora, el propietario gestiona la recuperación de contraseñas.",
     "invalidLogin": "Nombre de usuario o contraseña no válidos.",
     "errors": {
+      "deleteFailed": "No se pudo eliminar la cuenta. Inténtalo de nuevo.",
       "notConfigured": "Las cuentas aún no están configuradas para esta instalación.",
       "invalidUsername": "Usa entre 3 y 24 letras minúsculas, números, guiones bajos o guiones para tu nombre de usuario.",
       "usernameTaken": "Ese nombre de usuario ya está ocupado.",
       "passwordLength": "La contraseña debe tener al menos 8 caracteres.",
       "required": "Completa todos los campos.",
-      "invalidKey": "La clave de invitación no es válida.",
-      "usedKey": "La clave de invitación ya se ha utilizado.",
+      "signupRateLimited": "Se están creando demasiadas cuentas. Vuelve a intentarlo en un minuto.",
       "databaseNotReady": "El servicio de cuentas aún no está completamente configurado. Inténtalo más tarde.",
-      "createFailed": "No se pudo crear la cuenta. Comprueba tus datos y la clave de invitación.",
+      "createFailed": "No se pudo crear la cuenta. Comprueba tus datos y vuelve a intentarlo.",
       "signInAfterCreate": "La cuenta se creó, pero no se pudo iniciar sesión automáticamente. Inicia sesión manualmente.",
       "invalidLogin": "Nombre de usuario o contraseña no válidos."
     }
   },
   "grammar": {
+    "recordingUnavailable": "La grabación de {{expression}} no está disponible. Inténtalo cuando tengas conexión.",
     "title": "Gramática",
     "kicker": "LABORATORIO DE FRASES",
     "heading": "Haz visible el significado.",
@@ -338,6 +341,14 @@
     "pauseAudio": "Pausar audio de {{expression}}"
   },
   "quiz": {
+    "content": "Contenido del cuestionario",
+    "completedQuestions": "{{total}} preguntas completadas",
+    "details": "Detalles de la sesión",
+    "round": "Ronda {{count}}",
+    "scoreCount": "Puntos {{count}}",
+    "sequenceAnswer": "Tu secuencia",
+    "sequencePool": "Caracteres disponibles",
+    "removeSequenceCharacter": "Quitar {{char}} de la posición {{position}}",
     "title": "Sesión de práctica",
     "kicker": "ESTUDIO DE APRENDIZAJE",
     "subtitle": "Construye tu recuerdo con una pregunta enfocada a la vez.",
@@ -357,9 +368,15 @@
       "sequence": "Organiza en orden",
       "pair": "Empareja correctamente",
       "drawing": "Dibuja el carácter",
+      "listening": "Escucha y selecciona",
       "default": "Resolver"
     },
     "actions": {
+      "skipDrawing": "Saltar dibujo",
+      "finish": "Terminar",
+      "checking": "Comprobando el dibujo",
+      "verified": "Verificado",
+      "unsure": "Sin confirmar",
       "check": "Comprobar",
       "next": "Siguiente",
       "override": "Estaba correcto",
@@ -469,6 +486,7 @@
     "grammarDescription": "Construye patrones de frases con una lección de gramática concentrada."
   },
   "kanji": {
+    "browseDescription": "Explora por nivel, abre un carácter o crea un conjunto de práctica.",
     "title": "Compendio de Kanji",
     "subtitle": "Explora y selecciona Kanjis para practicar",
     "selectedSummary": "seleccionados",
@@ -514,10 +532,14 @@
     }
   },
   "practice": {
+    "selectRow": "Seleccionar fila: {{readings}}",
+    "selectKana": "Seleccionar {{glyph}} ({{reading}})",
     "dakuon": "Dakuon (Sonoros)",
     "handakuon": "Handakuon (Semi-sonoros)"
   },
   "canvas": {
+    "emptyDrawing": "Dibuja una respuesta antes de comprobarla.",
+    "recognitionPrivacy": "El reconocimiento de escritura envía tus trazos al servicio de escritura de Google.",
     "title": "Práctica Libre",
     "recognize": "Reconocer (IA)",
     "thinking": "Pensando...",
@@ -530,6 +552,8 @@
     "liveError": "Reconocimiento no disponible — inténtalo de nuevo"
   },
   "vocabulary": {
+    "quizCurrentResults": "Practicar estos resultados",
+    "resultsRegion": "Resultados del diccionario",
     "title": "Centro de Vocabulario",
     "subtitle": "Aprende palabras en japonés por categoría",
     "entries": "entradas",
@@ -708,6 +732,8 @@
     "accountAvatar": "Cuenta de {{username}}"
   },
   "numbers": {
+    "showReading": "Mostrar lectura",
+    "answer": "Tu respuesta",
     "title": "Números",
     "subtitle": "Gana confianza leyendo números japoneses en distintas direcciones.",
     "homeTitle": "Elige tu entrenamiento de números.",

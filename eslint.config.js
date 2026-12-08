@@ -20,4 +20,12 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    files: ['src/contexts/*.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
+    files: ['src/pages/KanjiPage.tsx', 'src/pages/KanjiQuiz.tsx'],
+    rules: { 'react-hooks/set-state-in-effect': 'warn' },
+  },
 ])

@@ -45,12 +45,20 @@ export const grammarTrackDescriptors: GrammarTrackDescriptor[] = [
 export const getGrammarTrackDescriptor = (trackId: string) => grammarTrackDescriptors.find((track) => track.id === trackId);
 export const getGrammarLessonDescriptor = (trackId: string, lessonId: string) => getGrammarTrackDescriptor(trackId)?.lessons.find((lesson) => lesson.id === lessonId);
 export const getGrammarCatalogExerciseCount = () => grammarTrackDescriptors.reduce((total, track) => total + track.lessons.reduce((lessonTotal, lesson) => lessonTotal + lesson.exerciseCount, 0), 0);
+const lessonLoaders: Readonly<Record<string, () => Promise<GrammarLesson>>> = {
+  "reading-japanese": () => import("./grammarFoundations").then(({ foundationsReadingLesson }) => foundationsReadingLesson),
+  "sound-and-rhythm": () => import("./grammarFoundations").then(({ foundationsSoundLesson }) => foundationsSoundLesson),
+  "everyday-essentials": () => import("./grammarFoundations").then(({ foundationsEverydayLesson }) => foundationsEverydayLesson),
+  "first-sentences": () => import("./grammarFirstSentences").then(({ foundationsFirstSentences }) => foundationsFirstSentences),
+  "everyday-conversations": () => import("./grammarConversations").then(({ foundationsConversationsLesson }) => foundationsConversationsLesson),
+};
 const lessonPromises = new Map<string, Promise<GrammarLesson | undefined>>();
 export const loadGrammarLesson = (trackId: string, lessonId: string): Promise<GrammarLesson | undefined> => {
   const key = `${trackId}:${lessonId}`;
   const cached = lessonPromises.get(key);
   if (cached) return cached;
-  const promise = import("./grammar").then(({ getGrammarLesson }) => getGrammarLesson(trackId, lessonId));
+  const loader = getGrammarLessonDescriptor(trackId, lessonId) ? lessonLoaders[lessonId] : undefined;
+  const promise = loader ? loader() : Promise.resolve(undefined);
   lessonPromises.set(key, promise);
   return promise;
 };

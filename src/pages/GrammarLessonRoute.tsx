@@ -1,5 +1,5 @@
-import { Children, cloneElement, isValidElement, use, useCallback, useEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ComponentType, type ReactElement, type ReactNode } from "react";
-import { ArrowUpRight, Check, CheckCircle2 as LucideCheckCircle2, ChevronRight, Clock3 } from "lucide-react";
+import { Children, cloneElement, isValidElement, use, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ComponentType, type ReactElement, type ReactNode } from "react";
+import { ArrowUpRight, Check, CheckCircle2 as LucideCheckCircle2, ChevronDown, ChevronRight, Clock3 } from "lucide-react";
 import { Pause, Play } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
@@ -13,7 +13,7 @@ import type { GrammarLesson, GrammarLocale } from "../data/grammar";
 import { getGrammarTrackDescriptor, loadGrammarLesson } from "../data/grammarCatalog";
 import { hiraganaData } from "../data/hiragana";
 import { katakanaData } from "../data/katakana";
-import { getGreetingAudioUrl, greetingsAudioFiles } from "../data/grammarAudio";
+import { getGreetingAudioUrl } from "../data/grammarAudio";
 import { prefetchRoute } from "../utils/routeRegistry";
 import { isGrammarPartCompleted } from "../utils/grammarCompletion";
 import { useProgressSnapshot } from "../utils/progressRepository";
@@ -38,16 +38,26 @@ const GrammarLessonPage = ({ lesson, locale }: { lesson: GrammarLesson; locale: 
   const progress = useProgressSnapshot();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const readingHeading = useRef<HTMLHeadingElement>(null);
+  const previousPart = useRef<string>(null);
   const firstPart = lesson.parts[0];
   const requestedPartId = searchParams.get("part");
   const activePart = lesson.parts.find((part) => part.id === requestedPartId) ?? firstPart;
   const [selectedSetsByPart, setSelectedSetsByPart] = useState<Record<string, string[]>>(() => Object.fromEntries(lesson.parts.map((part) => [part.id, part.exerciseSets[0]?.id ? [part.exerciseSets[0].id] : []])));
   const selectedSets = selectedSetsByPart[activePart.id] ?? [];
-  const selectedQuestionCount = useMemo(() => activePart.exercises.filter((exercise) => selectedSets.includes(exercise.setId)).length, [activePart.exercises, selectedSets]);
+  const selectedQuestionCount = activePart.exercises.filter((exercise) => selectedSets.includes(exercise.setId)).length;
 
   useEffect(() => {
     if (requestedPartId !== activePart.id) { const nextParams = new URLSearchParams(searchParams); nextParams.set("part", activePart.id); setSearchParams(nextParams, { replace: true }); }
   }, [activePart.id, requestedPartId, searchParams, setSearchParams]);
+
+  useLayoutEffect(() => {
+    if (previousPart.current && previousPart.current !== activePart.id) {
+      readingHeading.current?.focus({ preventScroll: true });
+      readingHeading.current?.scrollIntoView({ block: "start" });
+    }
+    previousPart.current = activePart.id;
+  }, [activePart.id]);
 
   const toggleSet = (setId: string) => setSelectedSetsByPart((current) => { const currentSets = current[activePart.id] ?? []; const nextSets = currentSets.includes(setId) ? currentSets.filter((id) => id !== setId) : [...currentSets, setId]; return { ...current, [activePart.id]: nextSets }; });
   const startExercises = () => {
@@ -63,24 +73,13 @@ const GrammarLessonPage = ({ lesson, locale }: { lesson: GrammarLesson; locale: 
   const practicePath = `/grammar/${lesson.track}/${lesson.id}/practice`;
   const warmPractice = () => { if (selectedSets.length) void prefetchRoute(practicePath); };
   const isGreetingsPart = lesson.id === "everyday-essentials" && activePart.id === "greetings";
-  return <AppShell title={localized(lesson.title, locale)} backTo="/grammar" backLabel={t("grammar.backToGrammar")}><div className="grammar-lesson-page"><header className="grammar-lesson-hero"><div><span className="eyebrow"><span className="eyebrow-line" />{track ? localized(track.title, locale) : ""} · {lessonLabel(lesson.kind, lesson.lessonNumber, t)}</span><h1>{localized(lesson.title, locale)}</h1><p>{localized(lesson.summary, locale)}</p></div><div className="grammar-lesson-meta"><Clock3 size={16} /><span>{t("grammar.exerciseCount", { count: exerciseCount })}</span></div></header><div className="grammar-lesson-layout"><main className="grammar-lesson-main"><article className="grammar-markdown glass-panel" aria-label={localized(activePart.title, locale)}><div className="grammar-part-banner"><span>{t("grammar.partLabel", { number: lesson.parts.indexOf(activePart) + 1 })}</span><small>{localized(activePart.description, locale)}</small></div><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, [rehypeSanitize, grammarSchema]]} components={isGreetingsPart ? { table: GrammarGreetingsTable } : undefined}>{activePart.content[locale]}</ReactMarkdown></article>{activePart.reference && <GrammarKanaReference script={activePart.reference} />}{activePart.relatedPractice && <PrefetchLink className="grammar-related-practice glass-panel" to={activePart.relatedPractice.to}><span><strong>{localized(activePart.relatedPractice.label, locale)}</strong><small>{localized(activePart.relatedPractice.description, locale)}</small></span><ArrowUpRight size={20} aria-hidden="true" /></PrefetchLink>}<aside className="grammar-exercise-panel glass-panel" aria-labelledby="grammar-exercise-heading"><div className="grammar-panel-kicker">{t("grammar.practiceKicker")}</div><h2 id="grammar-exercise-heading">{t("grammar.chooseSets")}</h2><p>{t("grammar.chooseSetsDescription")}</p><div className="grammar-set-list">{activePart.exerciseSets.map((set) => { const checked = selectedSets.includes(set.id); const count = activePart.exercises.filter((exercise) => exercise.setId === set.id).length; return <label className={`grammar-set-option ${checked ? "is-selected" : ""}`} key={set.id}><input type="checkbox" checked={checked} onChange={() => toggleSet(set.id)} /><span className="grammar-set-check">{checked && <Check size={14} />}</span><span className="grammar-set-copy"><strong>{localized(set.label, locale)}</strong><small>{localized(set.description, locale)}</small></span><em>{count}</em></label>; })}</div><div className="grammar-start-row"><span>{t("grammar.selectedQuestions", { count: selectedQuestionCount })}</span><button className="btn-primary" type="button" onClick={startExercises} onPointerEnter={warmPractice} onPointerDown={warmPractice} onFocus={warmPractice} disabled={!selectedSets.length}>{t("grammar.startExercises")}<ChevronRight size={16} /></button></div></aside></main><aside className="grammar-parts-panel glass-panel" aria-labelledby="grammar-parts-heading"><div className="grammar-panel-kicker">{t("grammar.partsKicker")}</div><h2 id="grammar-parts-heading">{t("grammar.partsIndex")}</h2><nav className="grammar-parts-list" aria-label={t("grammar.partsIndex")}>{lesson.parts.map((part, index) => { const completed = isGrammarPartCompleted(progress, lesson.track, lesson.id, part.id); return <button className={`grammar-part-row ${part.id === activePart.id ? "is-active" : ""} ${completed ? "is-completed" : ""}`} type="button" key={part.id} onClick={() => { const nextParams = new URLSearchParams(searchParams); nextParams.set("part", part.id); setSearchParams(nextParams, { replace: true }); }} aria-current={part.id === activePart.id ? "page" : undefined}><span className="grammar-part-number">{String(index + 1).padStart(2, "0")}</span><span className="grammar-part-copy"><strong>{localized(part.title, locale)}{completed && <CheckCircle2 className="grammar-completion-icon" size={15} aria-label={t("grammar.completed")} title={t("grammar.completed")} />}</strong><small>{localized(part.description, locale)}</small></span><em>{t("grammar.partQuestions", { count: part.exercises.length })}</em></button>; })}</nav></aside></div></div></AppShell>;
+  return <AppShell title={localized(lesson.title, locale)} backTo="/grammar" backLabel={t("grammar.backToGrammar")}><div className="grammar-lesson-page"><header className="grammar-lesson-hero"><div><span className="eyebrow"><span className="eyebrow-line" />{track ? localized(track.title, locale) : ""} · {lessonLabel(lesson.kind, lesson.lessonNumber, t)}</span><h1>{localized(lesson.title, locale)}</h1><p>{localized(lesson.summary, locale)}</p></div><div className="grammar-lesson-meta"><Clock3 size={16} /><span>{t("grammar.exerciseCount", { count: exerciseCount })}</span></div></header><div className="grammar-lesson-layout"><div className="grammar-lesson-main"><article className="grammar-markdown glass-panel" aria-label={localized(activePart.title, locale)}><div className="grammar-part-banner"><span>{t("grammar.partLabel", { number: lesson.parts.indexOf(activePart) + 1 })}</span><h2 className="grammar-reading-heading" ref={readingHeading} tabIndex={-1}>{localized(activePart.title, locale)}</h2><small>{localized(activePart.description, locale)}</small><a className="btn-secondary grammar-practice-jump" href="#grammar-exercise-heading">{t("grammar.chooseSets")}</a></div><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, [rehypeSanitize, grammarSchema]]} components={{ h1: "h3", h2: "h3", h3: "h4", ...(isGreetingsPart ? { table: GrammarGreetingsTable } : {}) }}>{activePart.content[locale]}</ReactMarkdown></article>{activePart.reference && <GrammarKanaReference script={activePart.reference} />}{activePart.relatedPractice && <PrefetchLink className="grammar-related-practice glass-panel" to={activePart.relatedPractice.to}><span><strong>{localized(activePart.relatedPractice.label, locale)}</strong><small>{localized(activePart.relatedPractice.description, locale)}</small></span><ArrowUpRight size={20} aria-hidden="true" /></PrefetchLink>}<aside className="grammar-exercise-panel glass-panel" aria-labelledby="grammar-exercise-heading"><div className="grammar-panel-kicker">{t("grammar.practiceKicker")}</div><h2 id="grammar-exercise-heading" tabIndex={-1}>{t("grammar.chooseSets")}</h2><p>{t("grammar.chooseSetsDescription")}</p><div className="grammar-set-list">{activePart.exerciseSets.map((set) => { const checked = selectedSets.includes(set.id); const count = activePart.exercises.filter((exercise) => exercise.setId === set.id).length; return <label className={`grammar-set-option ${checked ? "is-selected" : ""}`} key={set.id}><input type="checkbox" checked={checked} onChange={() => toggleSet(set.id)} /><span className="grammar-set-check">{checked && <Check size={14} />}</span><span className="grammar-set-copy"><strong>{localized(set.label, locale)}</strong><small>{localized(set.description, locale)}</small></span><em>{count}</em></label>; })}</div><div className="grammar-start-row"><span>{t("grammar.selectedQuestions", { count: selectedQuestionCount })}</span><button className="btn-primary" type="button" onClick={startExercises} onPointerEnter={warmPractice} onPointerDown={warmPractice} onFocus={warmPractice} disabled={!selectedSets.length}>{t("grammar.startExercises")}<ChevronRight size={16} /></button></div></aside></div><aside className="grammar-parts-panel glass-panel"><details open><summary className="grammar-parts-summary"><span>{t("grammar.partsIndex")}</span><ChevronDown size={18} aria-hidden="true" /></summary><nav className="grammar-parts-list" aria-label={t("grammar.partsIndex")}>{lesson.parts.map((part, index) => { const completed = isGrammarPartCompleted(progress, lesson.track, lesson.id, part.id); return <button className={`grammar-part-row ${part.id === activePart.id ? "is-active" : ""} ${completed ? "is-completed" : ""}`} type="button" key={part.id} onClick={() => { const nextParams = new URLSearchParams(searchParams); nextParams.set("part", part.id); setSearchParams(nextParams); }} aria-current={part.id === activePart.id ? "page" : undefined}><span className="grammar-part-number">{String(index + 1).padStart(2, "0")}</span><span className="grammar-part-copy"><strong>{localized(part.title, locale)}{completed && <CheckCircle2 className="grammar-completion-icon" size={15} aria-label={t("grammar.completed")} title={t("grammar.completed")} />}</strong><small>{localized(part.description, locale)}</small></span><em>{t("grammar.partQuestions", { count: part.exercises.length })}</em></button>; })}</nav></details></aside></div></div></AppShell>;
 };
 
 type TableChildProps = { children?: ReactNode };
 type TableChildElement = ReactElement<TableChildProps>;
 
 const isTableChildElement = (node: ReactNode): node is TableChildElement => isValidElement<TableChildProps>(node);
-
-const audioFileExists = async (audioUrl: string): Promise<boolean> => {
-  try {
-    const response = await fetch(audioUrl, { method: "HEAD", cache: "no-store" });
-    if (response.ok || response.status !== 405) return response.ok;
-    const fallbackResponse = await fetch(audioUrl, { headers: { Range: "bytes=0-0" }, cache: "no-store" });
-    return fallbackResponse.ok;
-  } catch {
-    return false;
-  }
-};
 
 const tableText = (node: ReactNode): string => {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -100,33 +99,20 @@ const GrammarGreetingsTable = ({ children, ...props }: ComponentPropsWithoutRef<
   const audioRef = useRef<HTMLAudioElement>(null);
   const requestIdRef = useRef(0);
   const requestRef = useRef<{ id: number; expression: string } | null>(null);
-  const [audioAvailability, setAudioAvailability] = useState<Record<string, boolean>>({});
+  const [unavailableExpression, setUnavailableExpression] = useState<string | null>(null);
   const [activeExpression, setActiveExpression] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const checkAudioFiles = async () => {
-      const results = await Promise.all(Object.keys(greetingsAudioFiles).map(async (expression) => {
-        const audioUrl = getGreetingAudioUrl(expression);
-        return [expression, audioUrl ? await audioFileExists(audioUrl) : false] as const;
-      }));
-      if (!cancelled) setAudioAvailability(Object.fromEntries(results));
-    };
-    void checkAudioFiles();
-    return () => { cancelled = true; };
-  }, []);
 
   const markUnavailable = useCallback((requestId: number, expression: string) => {
     const request = requestRef.current;
     if (!request || request.id !== requestId) return;
-    setAudioAvailability((current) => ({ ...current, [expression]: false }));
+    setUnavailableExpression(expression);
+    requestRef.current = null;
     audioRef.current?.pause();
     if (audioRef.current) {
       audioRef.current.removeAttribute("src");
       audioRef.current.load();
     }
-    requestRef.current = null;
     setActiveExpression(null);
     setIsPlaying(false);
   }, []);
@@ -134,7 +120,8 @@ const GrammarGreetingsTable = ({ children, ...props }: ComponentPropsWithoutRef<
   const handlePlay = useCallback((expression: string) => {
     const audio = audioRef.current;
     const audioUrl = getGreetingAudioUrl(expression);
-    if (!audio || !audioUrl || audioAvailability[expression] !== true) return;
+    if (!audio || !audioUrl) return;
+    setUnavailableExpression(null);
 
     if (activeExpression === expression && requestRef.current) {
       if (isPlaying) {
@@ -159,7 +146,7 @@ const GrammarGreetingsTable = ({ children, ...props }: ComponentPropsWithoutRef<
     audio.load();
     const playRequest = audio.play();
     if (playRequest) void playRequest.catch(() => markUnavailable(request.id, request.expression));
-  }, [activeExpression, audioAvailability, isPlaying, markUnavailable]);
+  }, [activeExpression, isPlaying, markUnavailable]);
 
   useEffect(() => () => {
     audioRef.current?.pause();
@@ -175,13 +162,13 @@ const GrammarGreetingsTable = ({ children, ...props }: ComponentPropsWithoutRef<
       const expression = isHeader ? "" : tableText(cells[0]);
       const audioCell = isHeader
         ? <th className="grammar-audio-cell" scope="col" key="grammar-audio-heading">{t("grammar.audioColumn")}</th>
-        : <td className="grammar-audio-cell" key={`grammar-audio-${expression}`}>{expression && audioAvailability[expression] === true && <GrammarGreetingAudioButton expression={expression} activeExpression={activeExpression} isPlaying={isPlaying} onPlay={handlePlay} />}</td>;
+        : <td className="grammar-audio-cell" key={`grammar-audio-${expression}`}>{expression && getGreetingAudioUrl(expression) && <GrammarGreetingAudioButton expression={expression} activeExpression={activeExpression} isPlaying={isPlaying} onPlay={handlePlay} />}</td>;
       return cloneElement(row, undefined, [...cells, audioCell]);
     });
     return cloneElement(section, undefined, rows);
   });
 
-  return <><table {...props}>{enhancedChildren}</table><audio ref={audioRef} className="grammar-audio-element" preload="none" aria-hidden="true" onEnded={() => { requestRef.current = null; setActiveExpression(null); setIsPlaying(false); }} onError={() => { const request = requestRef.current; if (request) markUnavailable(request.id, request.expression); }} /></>;
+  return <><table {...props}>{enhancedChildren}</table>{unavailableExpression && <p role="status">{t("grammar.recordingUnavailable", { expression: unavailableExpression })}</p>}<audio ref={audioRef} className="grammar-audio-element" preload="none" aria-hidden="true" onEnded={() => { requestRef.current = null; setActiveExpression(null); setIsPlaying(false); }} onError={() => { const request = requestRef.current; if (request) markUnavailable(request.id, request.expression); }} /></>;
 };
 
 const GrammarKanaReference = ({ script }: { script: "hiragana" | "katakana" }) => {

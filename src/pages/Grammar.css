@@ -890,3 +890,18 @@
     font-size: .46rem;
   }
 }
+
+.grammar-markdown .grammar-reading-heading { scroll-margin-block-start: calc(var(--navbar-height) + env(safe-area-inset-top) + 1rem); margin-block: .4rem; }
+
+.grammar-practice-jump { align-self: flex-start; margin-block-start: .65rem; }
+#grammar-exercise-heading { scroll-margin-block-start: 1rem; }
+
+.grammar-part-banner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .35rem 1rem; }
+.grammar-part-banner > :is(span, h2, small) { grid-column: 1; text-align: start; }
+.grammar-part-banner > .grammar-practice-jump { grid-column: 2; grid-row: 2 / span 2; }
+@media (max-width: 620px) { .grammar-part-banner > .grammar-practice-jump { grid-column: 1; grid-row: auto; justify-self: start; } }
+
+.grammar-parts-summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; cursor: pointer; font-weight: 800; }
+.grammar-parts-summary::-webkit-details-marker { display: none; }
+.grammar-parts-panel details[open] .grammar-parts-summary svg { transform: rotate(180deg); }
+.grammar-part-copy strong { white-space: normal; overflow-wrap: anywhere; }

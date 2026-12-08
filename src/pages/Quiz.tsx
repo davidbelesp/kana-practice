@@ -4,13 +4,13 @@ import { useTranslation } from "react-i18next";
 import { allKanaData } from "../data/kana";
 import { QuizCard } from "../components/QuizCard";
 import { QuizWorkspace } from "../components/quiz/QuizWorkspace";
+import { QuizResults, QuizStatePanel } from "../components/quiz/QuizSurfaces";
 import { useQuizSession } from "../components/quiz/useQuizSession";
 import { generateQuizDeck } from "../utils/questionGenerator";
 import { saveStatResultsBatch, saveQuizHistory } from "../utils/statsManager";
 import { recordCompletedSession, recordItemResults } from "../utils/progressRepository";
 import { type QuizQuestion } from "../types/QuizTypes";
 import { useSettings } from "../contexts/SettingsContext";
-import "./Quiz.css";
 
 interface QuizState {
   selectedChars: string[];
@@ -24,14 +24,18 @@ export const Quiz = () => {
   const state = location.state as QuizState | null;
   const { settings } = useSettings();
   const pendingStatsRef = useRef<Array<{ char: string; isCorrect: boolean }>>([]);
-  const sessionStartedAtRef = useRef(Date.now());
-  const sessionIdRef = useRef(`kana-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const [initialSession] = useState(() => {
+    const startedAt = Date.now();
+    return { startedAt, id: `kana-${startedAt}-${Math.random().toString(36).slice(2)}` };
+  });
+  const sessionStartedAtRef = useRef(initialSession.startedAt);
+  const sessionIdRef = useRef(initialSession.id);
 
   useEffect(() => {
     if (!state?.selectedChars?.length) navigate("/", { replace: true });
   }, [navigate, state?.selectedChars?.length]);
 
-  const selectedChars = state?.selectedChars ?? [];
+  const selectedChars = useMemo(() => state?.selectedChars ?? [], [state?.selectedChars]);
   const selectedCharsSet = useMemo(() => new Set(selectedChars), [selectedChars]);
   const pool = useMemo(() => allKanaData.filter((kana) => selectedCharsSet.has(kana.char)), [selectedCharsSet]);
   const total = Math.min(settings.questionsPerQuiz, pool.length * 3);
@@ -60,6 +64,7 @@ export const Quiz = () => {
       saveStatResultsBatch(results);
       pendingStatsRef.current = [];
     }
+    if (!attempts) return;
     saveQuizHistory(score, attempts - score);
     recordItemResults("kana", results.map(({ char, isCorrect }) => ({ itemId: char, correct: isCorrect })));
     recordCompletedSession({ id: sessionIdRef.current, domain: "kana", mode: "mixed", source: state?.from ?? "/practice", startedAt: sessionStartedAtRef.current, total: attempts, correct: score });
@@ -68,14 +73,14 @@ export const Quiz = () => {
   const session = useQuizSession({ total, onFinished: finishSession });
   const currentQuestion = deck[session.questionIndex] ?? null;
 
-  const nextQuestion = useCallback(() => {
-    if (session.feedback === null) return;
+  const nextQuestion = useCallback((skip = false) => {
+    if (session.phase !== (skip ? "answering" : "feedback")) return;
     if (session.questionIndex + 1 < total) {
       const next = buildQuestion(deck);
       if (next) setDeck((current) => [...current, next]);
       setUserAnswer(next?.type === "sequence-order" ? [] : "");
     }
-    session.advance();
+    session.advance(skip ? "skip" : "answered");
   }, [buildQuestion, deck, session, total]);
 
   const handleSubmit = useCallback((submission?: string | string[]) => {
@@ -107,73 +112,52 @@ export const Quiz = () => {
 
   if (!state?.selectedChars?.length) return null;
 
-  const railContent = (
-    <>
-      <span className="quiz-rail-context-label">{t("quiz.selectedPool")}</span>
-      <strong className="quiz-rail-context-value">{selectedChars.length} {t("quiz.characters")}</strong>
-      <div className="quiz-rail-context-list">
-        {selectedChars.slice(0, 12).map((character) => <span key={character}>{character}</span>)}
+  const workspace = {
+    title: t("quiz.title"),
+    backTo: state.from ?? "/practice",
+    backLabel: t("quiz.quit"),
+    total,
+    questionIndex: session.questionIndex,
+    score: session.score,
+    attempts: session.attempts,
+    details: <>
+      <strong>{t("quiz.selectedPool")} · {selectedChars.length} {t("quiz.characters")}</strong>
+      <div className="quiz-detail-list">
+        {selectedChars.slice(0, 12).map((character) => <span lang="ja" key={character}>{character}</span>)}
         {selectedChars.length > 12 && <span>+{selectedChars.length - 12}</span>}
       </div>
-    </>
-  );
+    </>,
+  };
 
   if (session.phase === "results") {
     return (
-      <QuizWorkspace
-        title={t("quiz.title")}
-        sourceLabel={t("quiz.kicker")}
-        sourceDetail={t("quiz.results.subtitle")}
-        questionIndex={total}
-        total={total}
-        score={session.score}
-        attempts={session.attempts}
-        railContent={railContent}
-        backTo={state.from ?? "/practice"}
-        backLabel={t("quiz.quit")}
-      >
-        <section className="quiz-results-panel glass-panel">
-          <span className="quiz-results-kicker">{t("quiz.results.title")}</span>
-          <div className="quiz-results-score">{session.score}<span>/ {session.attempts}</span></div>
-          <p>{t("quiz.results.accuracy")}: {session.attempts > 0 ? Math.round((session.score / session.attempts) * 100) : 0}%</p>
-          <div className="quiz-results-actions">
-            <button className="btn-primary" onClick={() => navigate(state.from ?? "/practice")}>{t("common.back")}</button>
-            <button className="btn-secondary" onClick={() => navigate("/stats")}>{t("quiz.results.viewStats")}</button>
-          </div>
-        </section>
+      <QuizWorkspace {...workspace} phase="results" backLabel={t("common.back")}>
+        <QuizResults title={t("quiz.results.title")} score={session.score} total={session.attempts}>
+          <button type="button" className="btn-primary" onClick={() => navigate(workspace.backTo)}>{t("common.back")}</button>
+          <button type="button" className="btn-secondary" onClick={() => navigate("/stats")}>{t("quiz.results.viewStats")}</button>
+        </QuizResults>
       </QuizWorkspace>
     );
   }
 
   if (!currentQuestion) {
     return (
-      <QuizWorkspace title={t("quiz.title")} sourceLabel={t("quiz.kicker")} total={total} questionIndex={0} score={0} attempts={0} railContent={railContent} backTo={state.from ?? "/practice"} backLabel={t("quiz.quit")}>
-        <section className="quiz-loading-panel glass-panel"><div className="quiz-loading-orb" /><span>{t("common.loading")}</span></section>
+      <QuizWorkspace {...workspace} phase="loading">
+        <QuizStatePanel title={t("common.loading")} loading />
       </QuizWorkspace>
     );
   }
 
   return (
-    <QuizWorkspace
-      title={t("quiz.title")}
-      sourceLabel={t("quiz.kicker")}
-      sourceDetail={t("quiz.subtitle")}
-      questionIndex={session.questionIndex}
-      total={total}
-      score={session.score}
-      attempts={session.attempts}
-      railContent={railContent}
-      backTo={state.from ?? "/practice"}
-      backLabel={t("quiz.quit")}
-    >
-      <QuizCard
-        question={currentQuestion}
-        userAnswer={userAnswer}
-        isCorrect={session.feedback}
-        onAnswer={setUserAnswer}
-        onSubmit={handleSubmit}
-        onOverride={handleOverride}
-      />
-    </QuizWorkspace>
+    <QuizCard
+      workspace={{ ...workspace, phase: "playing" }}
+      question={currentQuestion}
+      userAnswer={userAnswer}
+      isCorrect={session.feedback}
+      onAnswer={setUserAnswer}
+      onSubmit={handleSubmit}
+      onOverride={handleOverride}
+      onSkip={() => nextQuestion(true)}
+    />
   );
 };

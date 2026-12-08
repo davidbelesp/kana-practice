@@ -6,6 +6,8 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
+import { readLearningValue, writeLearningValue } from "../utils/learningStorage";
+import { useLocation } from "react-router-dom";
 import i18n from "../i18n/config";
 import type { QuestionType } from "../types/QuizTypes";
 import { normalizeKanaMasteryThreshold } from "../utils/kanaMastery";
@@ -91,7 +93,7 @@ export const THEME_PALETTES: Record<Exclude<Theme, "custom">, CustomThemeColors>
 
 function loadSettings(): AppSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readLearningValue(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       // Ensure enabledQuestionTypes is always a valid non-empty array
@@ -113,7 +115,7 @@ function loadSettings(): AppSettings {
 
 function saveSettings(settings: AppSettings) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    writeLearningValue(STORAGE_KEY, JSON.stringify(settings));
   } catch {
     /* ignore */
   }
@@ -142,10 +144,28 @@ function hexToRgb(hex: string): [number, number, number] {
   ];
 }
 
+function luminance(color: string) {
+  const [r, g, b] = hexToRgb(color).map((value) => {
+    const channel = value / 255;
+    return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+  });
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+
+function contrast(a: string, b: string) {
+  const first = luminance(a);
+  const second = luminance(b);
+  return (Math.max(first, second) + .05) / (Math.min(first, second) + .05);
+}
+
 export function getReadableForeground(background: string): string {
-  const [r, g, b] = hexToRgb(background).map((channel) => channel / 255);
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.58 ? "#151716" : "#ede8db";
+  return contrast(background, "#151716") >= 4.5 ? "#151716" : contrast(background, "#ede8db") >= 4.5 ? "#ede8db" : contrast(background, "#000000") >= 4.5 ? "#000000" : "#ffffff";
+}
+
+export function paletteHasReadableText(palette: CustomThemeColors) {
+  return Object.values(palette).every((color) => /^#[0-9a-f]{6}$/i.test(color)) &&
+    [palette.background, palette.surface, palette.surfaceRaised].every((surface) =>
+      [palette.text, palette.mutedText, palette.primary, palette.secondary].every((color) => contrast(surface, color) >= 4.5));
 }
 
 function applyPalette(palette: CustomThemeColors) {
@@ -168,6 +188,7 @@ function applyPalette(palette: CustomThemeColors) {
   root.style.setProperty("--ink-black", palette.text);
   root.style.setProperty("--ink-soft", palette.text);
   root.style.setProperty("--ink-muted", palette.mutedText);
+  root.style.setProperty("--ink-faint", palette.mutedText);
   root.style.setProperty("--glass-border", `rgba(${hexToRgbString(palette.border)}, 0.72)`);
 }
 
@@ -186,7 +207,7 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (settings.theme === "custom") {
       document.documentElement.setAttribute("data-theme", "custom");
-      applyPalette(settings.customTheme);
+      applyPalette(paletteHasReadableText(settings.customTheme) ? settings.customTheme : THEME_PALETTES.default);
     } else {
       document.documentElement.setAttribute("data-theme", settings.theme);
       const palette = THEME_PALETTES[settings.theme as Exclude<Theme, "custom">];
@@ -194,31 +215,42 @@ export const SettingsProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [settings.theme, settings.customTheme]);
 
-  // Persist all setting changes
   useEffect(() => {
-    saveSettings(settings);
-  }, [settings]);
+    const refresh = () => setSettings(loadSettings());
+    window.addEventListener("kana-settings-restored", refresh);
+    return () => window.removeEventListener("kana-settings-restored", refresh);
+  }, []);
 
-  // Sync i18n language
   useEffect(() => {
-    if (i18n.language !== settings.language) {
-      i18n.changeLanguage(settings.language);
-    }
-  }, [settings.language]);
+    document.documentElement.toggleAttribute("data-reduce-motion", !settings.animationsEnabled);
+  }, [settings.animationsEnabled]);
+
+  const location = useLocation();
+  const requestedLanguage = new URLSearchParams(location.search).get("lang");
+  const language = requestedLanguage === "en" || requestedLanguage === "es" ? requestedLanguage : settings.language;
+  useEffect(() => {
+    document.documentElement.lang = language;
+    if (i18n.language !== language) void i18n.changeLanguage(language);
+  }, [language]);
 
   const updateSetting = useCallback(
     <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
       setSettings((prev) => ({ ...prev, [key]: value }));
+    const next = { ...loadSettings(), [key]: value };
+    saveSettings(next);
+    window.dispatchEvent(new Event("kana-progress-updated"));
     },
     [],
   );
 
   const resetSettings = useCallback(() => {
+    saveSettings(DEFAULT_SETTINGS);
     setSettings({ ...DEFAULT_SETTINGS });
+    window.dispatchEvent(new Event("kana-progress-updated"));
   }, []);
 
   return (
-    <SettingsContext.Provider value={{ settings, updateSetting, resetSettings }}>
+    <SettingsContext.Provider value={{ settings: language === settings.language ? settings : { ...settings, language }, updateSetting, resetSettings }}>
       {children}
     </SettingsContext.Provider>
   );

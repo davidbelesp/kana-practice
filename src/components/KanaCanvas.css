@@ -1,20 +1,33 @@
 .kana-canvas-container {
+  --canvas-size: 520px;
+  --canvas-ink: #ede8db;
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
   gap: 1rem;
-  margin: 1rem 0;
+  margin: 0;
+}
+
+.canvas-wrapper,
+.canvas-controls {
+  width: min(100%, var(--canvas-size));
+  box-sizing: border-box;
 }
 
 .canvas-wrapper {
   position: relative;
-  width: 400px;
-  height: 400px;
-  background: white;
-  border: var(--border-ink);
-  border-radius: 0;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 34%, var(--studio-border));
+  border-radius: var(--radius-lg);
+  background-color: #050606;
+  background-image:
+    linear-gradient(90deg, transparent calc(50% - .5px), color-mix(in srgb, var(--accent-primary) 42%, transparent) 50%, transparent calc(50% + .5px)),
+    linear-gradient(0deg, transparent calc(50% - .5px), color-mix(in srgb, var(--accent-primary) 42%, transparent) 50%, transparent calc(50% + .5px)),
+    repeating-linear-gradient(90deg, rgba(237, 232, 219, .075) 0 1px, transparent 1px 25%),
+    repeating-linear-gradient(0deg, rgba(237, 232, 219, .075) 0 1px, transparent 1px 25%);
   overflow: hidden;
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .02), 0 22px 55px rgba(0, 0, 0, .32);
 }
 
 .ghost-overlay {
@@ -28,7 +41,7 @@
   justify-content: center;
   font-size: 200px;
   font-family: serif;
-  color: rgba(26, 26, 26, 0.08);
+  color: color-mix(in srgb, var(--canvas-ink) 24%, transparent);
   pointer-events: none;
   z-index: 5;
   font-weight: bold;
@@ -99,9 +112,10 @@
 
 .canvas-controls {
   display: flex;
-  justify-content: space-between;
-  width: 400px;
+  justify-content: center;
   align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
 }
 
 .status-badges {
@@ -131,43 +145,6 @@
 @keyframes popIn {
   from { transform: scale(0.6); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
-}
-
-.studio-shell-focus .kana-canvas-container {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.studio-shell-focus .canvas-area {
-  width: 100%;
-}
-
-.studio-shell-focus .canvas-wrapper,
-.studio-shell-focus .canvas-controls {
-  width: min(100%, 400px);
-  box-sizing: border-box;
-}
-
-.studio-shell-focus .canvas-wrapper {
-  height: auto;
-  aspect-ratio: 1;
-}
-
-.studio-shell-focus .canvas-wrapper > div:not(.ghost-overlay) {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-.studio-shell-focus .canvas-wrapper svg {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-@media (max-width: 420px) {
-  .studio-shell-focus .canvas-wrapper,
-  .studio-shell-focus .canvas-controls {
-    width: min(100%, calc(100vw - 2rem));
-  }
 }
 
 /* Studio feedback treatment */
@@ -200,3 +177,5 @@
   color: var(--accent-foreground);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--accent-primary) 20%, transparent);
 }
+
+.canvas-recognition-note { display: block; color: var(--studio-muted); font-size: .75rem; text-align: center; }

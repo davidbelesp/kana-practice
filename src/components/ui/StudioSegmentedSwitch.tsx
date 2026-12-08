@@ -29,7 +29,7 @@ export function StudioSegmentedSwitch<T extends string>({
     : undefined;
 
   return (
-    <div className={classNames("tab-switch", className)} role="tablist" aria-label={ariaLabel}>
+    <div className={classNames("tab-switch", className)} role="group" aria-label={ariaLabel}>
       <div
         className={classNames("tab-slider", sliderClassName)}
         style={sliderStyle}
@@ -39,8 +39,7 @@ export function StudioSegmentedSwitch<T extends string>({
         <button
           key={option.value}
           type="button"
-          role="tab"
-          aria-selected={option.value === value}
+          aria-pressed={option.value === value}
           className={classNames("tab-btn", { active: option.value === value })}
           onClick={() => onChange(option.value)}
         >

@@ -1,13 +1,13 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { accountHandler, createAccountClients } from "../_shared/account.ts";
 
-Deno.serve(async (request) => {
-  const authHeader = request.headers.get("Authorization");
-  if (!authHeader) return new Response("Unauthorized", { status: 401 });
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { global: { headers: { Authorization: authHeader } } });
-  const { data: { user }, error } = await admin.auth.getUser();
-  if (error || !user) return new Response("Unauthorized", { status: 401 });
-  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
-  if (deleteError) return new Response(deleteError.message, { status: 500 });
-  return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
-});
-
+Deno.serve(accountHandler(async (request, json) => {
+  const token = request.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return json({ error: "unauthorized" }, 401);
+  const clients = createAccountClients();
+  if (!clients) return json({ error: "account_service_unavailable" }, 503);
+  const { data: { user }, error } = await clients.auth.auth.getUser(token);
+  if (error || !user) return json({ error: "unauthorized" }, 401);
+  const { error: deleteError } = await clients.admin.auth.admin.deleteUser(user.id);
+  if (deleteError) return json({ error: "account_deletion_failed" }, 500);
+  return json({ ok: true });
+}));

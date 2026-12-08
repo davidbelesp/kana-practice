@@ -23,38 +23,31 @@ handwriting.recognize = function (trace, options, callback, onError) {
         }]
     });
     var xhr = new XMLHttpRequest();
-    xhr.addEventListener("readystatechange", function () {
-        if (this.readyState === 4) {
-            switch (this.status) {
-                case 200:
-                    var response = JSON.parse(this.responseText);
-                    var results;
-                    if (response.length === 1) {
-                        if (onError) onError(new Error(response[0]));
-                        else console.error(response[0]);
-                    }
-                    else results = response[1][0][1];
-                    if (!!options.numOfWords) {
-                        results = results.filter(function (result) {
-                            return (result.length == options.numOfWords);
-                        });
-                    }
-                    if (!!options.numOfReturn) {
-                        results = results.slice(0, options.numOfReturn);
-                    }
-                    callback(results, undefined);
-                    break;
-                case 403:
-                    if (onError) onError(new Error("access denied"));
-                    break;
-                case 503:
-                    if (onError) onError(new Error("can't connect to recognition server"));
-                    break;
-            }
-
-
+    const reportError = (error) => {
+        if (onError) onError(error);
+        else console.error(error);
+    };
+    xhr.addEventListener("load", () => {
+        if (xhr.status !== 200) {
+            reportError(new Error("Handwriting recognition returned HTTP " + xhr.status));
+            return;
         }
+        let results;
+        try {
+            const response = JSON.parse(xhr.responseText);
+            results = response[1]?.[0]?.[1];
+            if (!Array.isArray(results)) throw new Error("Handwriting recognition returned no results");
+        } catch (error) {
+            reportError(error);
+            return;
+        }
+        if (options.numOfWords) results = results.filter((result) => result.length === options.numOfWords);
+        if (options.numOfReturn) results = results.slice(0, options.numOfReturn);
+        callback(results, undefined);
     });
+    xhr.addEventListener("error", () => reportError(new Error("Could not reach handwriting recognition")));
+    xhr.addEventListener("timeout", () => reportError(new Error("Handwriting recognition timed out")));
+    xhr.timeout = 12000;
     xhr.open("POST", "https://www.google.com.tw/inputtools/request?ime=handwriting&app=mobilesearch&cs=1&oe=UTF-8");
     xhr.setRequestHeader("content-type", "application/json");
     xhr.send(data);

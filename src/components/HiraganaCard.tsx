@@ -34,13 +34,13 @@ export const HiraganaCard = React.memo(({
         "is-mastered": isMastered,
       })}
       onClick={() => onToggle(kana.char)}
-      aria-label={`${t("common.save") === "Save" ? "Select" : "Seleccionar"} ${kana.romaji}`}
+      aria-label={t("practice.selectKana", { glyph: kana.char, reading: kana.romaji })}
       aria-pressed={isSelected}
     >
-      <div className="kana-char">{kana.char}</div>
+      <div className="kana-char" lang="ja">{kana.char}</div>
       <div className="kana-romaji">{kana.romaji}</div>
       {streak !== undefined && streak > 0 && (
-        <div className="card-progress-track">
+        <div className="card-progress-track" aria-hidden="true">
           <div
             className="card-progress-fill"
             style={{ width: `${getKanaProgressPercent(streak, masteryThreshold)}%` }}

@@ -346,7 +346,7 @@ export const KanjiPage: React.FC = () => {
           <div>
             <span className="section-kicker">JLPT PATH</span>
             <h1>{t("kanji.title")}</h1>
-            <p>{t("kanji.subtitle")}. Browse by level, open a character, or build a focused practice set.</p>
+            <p>{t("kanji.subtitle")}. {t("kanji.browseDescription")}</p>
           </div>
           <div className="kanji-summary" aria-label="Kanji summary">
             <div><strong>{selectedChars.length}</strong><span>{t("kanji.selectedSummary")}</span></div>

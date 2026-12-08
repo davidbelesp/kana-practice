@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import "./Notification.css";
 import { Check, X, Info } from "lucide-react";
 
@@ -15,27 +15,8 @@ export const Notification = ({
   isVisible,
   onClose,
 }: NotificationProps) => {
-  const [isAnimatingOut, setIsAnimatingOut] = useState(false);
-
-  useEffect(() => {
-    if (!isVisible && !isAnimatingOut) {
-      setIsAnimatingOut(true);
-      const timer = setTimeout(() => {
-        setIsAnimatingOut(false);
-      }, 300);
-      return () => clearTimeout(timer);
-    } else if (isVisible) {
-      setIsAnimatingOut(false);
-    }
-  }, [isVisible, isAnimatingOut]);
-
-  const shouldRender = isVisible || isAnimatingOut;
-
-  const handleClose = useCallback(() => {
-    onClose();
-  }, [onClose]);
-
-  if (!shouldRender) return null;
+  const { t } = useTranslation();
+  if (!message) return null;
 
   const icons = {
     success: <Check size={20} aria-hidden="true" />,
@@ -46,15 +27,16 @@ export const Notification = ({
   return (
     <div
       className={`notification-toast ${type} ${isVisible ? "visible" : ""}`}
-      role="alert"
-      aria-live="polite"
+      role="status"
+      aria-hidden={!isVisible}
     >
       <div className="notification-icon">{icons[type]}</div>
       <span className="notification-message">{message}</span>
       <button
         className="notification-close"
-        onClick={handleClose}
-        aria-label="Close notification"
+        onClick={onClose}
+        tabIndex={isVisible ? 0 : -1}
+        aria-label={t("common.close")}
       >
         ×
       </button>

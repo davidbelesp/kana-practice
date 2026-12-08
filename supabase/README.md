@@ -6,7 +6,7 @@ Before releasing the Useful Links page, apply `migrations/0005_useful_links.sql`
 
 The RPC serializes mutations per account, checks the 15-active-link limit inside the transaction, and rejects edits to deleted records. Direct client writes are revoked; RLS permits only reading the caller's records. Deleted IDs remain as tombstones so an uncertain import retry cannot resurrect a removed link. Deleting the Auth user cascades to all link records; the existing account-deletion fallback explicitly clears links through the RPC.
 
-Account links refresh on sign-in, page entry, focus, reconnect, and manual sync. Cached account links are readable offline; saving requires connectivity. Guest links remain separate until explicitly imported. Account exports include `usefulLinks` and `usefulLinksFromCache` (true if the refresh failed). Account caches are scoped by user ID and removed after account deletion. The existing local-data reset also clears browser link caches.
+Account links refresh on sign-in, page entry, focus, reconnect, and manual sync. Cached account links are readable offline; saving requires connectivity. Guest links remain separate until explicitly imported. Account exports include `usefulLinks` and `usefulLinksFromCache` (true if the refresh failed). Account caches are scoped by user ID and removed after account deletion. The guest local-data reset clears the guest link cache. Signed-in link records are managed from Useful Links or removed by account deletion.
 
 Maintain sponsored resources in `src/data/sponsoredLinks.ts`, with English and Spanish names/descriptions and stable color/icon/tag IDs from `src/types/UsefulLink.ts`. The initial list is empty.
 
@@ -16,25 +16,11 @@ Maintain sponsored resources in `src/data/sponsoredLinks.ts`, with English and S
 
 The Vite app remains a static frontend. Supabase hosts authentication, Postgres, row-level security, and the small account-management Edge Functions.
 
-1. Create a Supabase project and run `migrations/0001_progress_and_accounts.sql`, followed by `migrations/0002_username_password_accounts.sql`, `migrations/0003_progress_max_merge.sql`, and `migrations/0004_grammar_completions.sql` in the SQL editor (or with the Supabase CLI). The second migration is safe to run against the partially-created development schema. The third migration adds the synced mastered flag and makes progress fields monotonic during concurrent device updates. The fourth migration stores completed grammar lesson parts with row-level security.
-2. In Authentication → Providers → Email, enable password sign-in, disable **Confirm email**, and disable public **Allow new users to sign up** if that project setting is available. Magic-link sign-in is no longer used. Set the production site URL to `https://jp.davidbelesp.com` (and `http://localhost:5173` for local development); no `/auth/callback` route is required. Only the `create-account` Edge Function should create users.
-3. Deploy both `functions/create-account` and `functions/delete-account` with the Supabase CLI. The included `config.toml` disables gateway JWT verification only for account creation because guests need to call it; the invite key remains mandatory and is validated server-side. The service-role key must remain an Edge Function secret; never put it in Vite or GitHub Pages variables.
-4. Generate a one-time owner invite from an owner-only function or directly in the Supabase SQL editor:
+1. For a new Supabase project, apply migrations 0001 through 0007 in order. For an existing project already on 0006, apply [0007](migrations/0007_open_account_registration.sql), deploy the updated `create-account` function, then release the frontend. The migration leaves existing profiles and historical invite records intact.
+2. In Authentication → Providers → Email, enable password sign-in and keep direct public Supabase Auth signup disabled. The `create-account` Edge Function creates users through the Auth Admin API and retains immediate password sign-in after registration. No `/auth/callback` route is required.
+3. Deploy the `create-account`, `sign-in`, and `delete-account` functions. Guests can call the first two functions. Registration is validated and rate-limited on the server, and deletion requires an authenticated user. Set `ACCOUNT_ALLOWED_ORIGINS` to a comma-separated list when serving the frontend from another origin. Keep the service-role key in Supabase Edge secrets.
+4. Copy the project URL and publishable key to `.env.local` using the names in `.env.example`.
 
-   ```sql
-   select public.create_access_invite('paste-a-long-random-secret-here');
-   ```
+Account creation submits the username, recovery email, and password. When Auth user creation succeeds, the function registers the profile through a service-role-only RPC. If the profile write fails, the function attempts to remove the newly created Auth user. Registration keeps the existing email auto-confirmation behavior and does not send an email. The browser only uses the publishable key and accesses rows protected by RLS. Guest learning and preferences stay on the guest profile. Signed-in profiles use account-specific browser keys. A learner can explicitly copy guest history into their account from Settings. The old unscoped history is classified as guest data because it has no reliable owner.
 
-   The function is intended for service-role/owner execution. The plaintext is not stored. Give the plaintext to the intended user once.
-
-   If you run this directly in the SQL editor instead of through the owner-only
-   function, use the extension schema explicitly:
-
-   ```sql
-   insert into public.access_invites (code_hash)
-   values (extensions.crypt('paste-a-long-random-secret-here', extensions.gen_salt('bf')))
-   returning id, created_at;
-   ```
-5. Copy the project URL and publishable key to `.env.local` using the names in `.env.example`.
-
-Account creation submits the username, recovery email, password, and invite key to the `create-account` Edge Function. The function validates and consumes the invite, creates the Auth user, and activates the profile atomically. The browser only uses the publishable key and accesses rows protected by RLS. Guest mode continues to use the local progress snapshot and can be synchronized after activation.
+For installations older than 0006, review the existing account tables, function signatures, and migration history against 0001 and 0002. Coordinate the frontend release with the `sign-in` function and migration 0006 so clients use server-side username lookup when the public lookup is revoked. Verify registration, username sign-in, session refresh, and deletion on staging.

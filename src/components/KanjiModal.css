@@ -1,17 +1,6 @@
-.kanji-modal-overlay {
-  position: fixed;
-  z-index: 100;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 1.25rem;
-  background: color-mix(in srgb, var(--studio-bg) 78%, transparent);
-  backdrop-filter: blur(14px);
-  animation: kanjiModalOverlayIn .2s ease both;
-}
-
 .kanji-modal-content {
-  width: min(100%, 620px);
+  width: min(calc(100% - 2.5rem), 620px);
+  padding: 0;
   max-height: min(760px, calc(100dvh - 2.5rem));
   overflow: auto;
   border: 1px solid var(--glass-border);
@@ -19,6 +8,7 @@
   background: var(--studio-panel);
   color: var(--studio-text);
   box-shadow: var(--shadow-card-hover);
+  overscroll-behavior: contain;
   animation: kanjiModalIn .26s cubic-bezier(.2, .8, .2, 1) both;
   scrollbar-color: var(--accent-primary) transparent;
 }

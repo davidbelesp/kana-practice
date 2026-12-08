@@ -1,4 +1,5 @@
 {
+  "seo": {"homeTitle":"Japanese practice","canvasDescription":"Practice drawing hiragana, katakana and kanji on an interactive canvas."},
   "usefulLinks": {
     "title": "Useful Links",
     "eyebrow": "Your learning bookshelf",
@@ -54,6 +55,8 @@
     }
   },
   "common": {
+    "skipToMain": "Skip to main content",
+    "opensNewTab": "Opens in a new tab",
     "back": "Back",
     "clear": "Clear",
     "all": "All",
@@ -69,6 +72,8 @@
     "close": "Close"
   },
   "loading": {
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "This address does not match a page in Kana Studio.",
     "page": "Loading {{title}}",
     "chart": "Loading activity chart",
     "errorTitle": "This page could not be loaded",
@@ -76,6 +81,7 @@
     "reload": "Reload application"
   },
   "index": {
+    "studio": {"overview":"Overview","eyebrow":"Your next session","headingFirst":"Build your","headingAccent":"Japanese","headingLast":"rhythm.","heroDescription":"A focused space for the characters, words, and patterns you want to keep.","summary":"Learning summary","accuracy":"Accuracy","mastered":"Mastered","sessions":"Sessions","weekly":"Weekly rhythm","answers":"{{count}} answers","start":"Start today","allTime":"All time","momentum":"Keep the momentum going","firstSession":"One session is a great start","explore":"Pick a direction","progress":"Your progress","mastery":"{{label}}: {{mastered}} mastered of {{total}}","numbers":"Make numbers","numbersAccent":"second nature.","tryNumbers":"Try numbers"},
     "titlePrefix": "日本語の",
     "titleSuffix": "Hub",
     "subtitle": "Master Japanese with Interactive Tools",
@@ -126,6 +132,7 @@
       "account": "Account"
     },
     "appearance": {
+      "contrastWarning": "Increase contrast between the text, accent colors and surfaces to use this palette. Studio colors are active while you edit.",
       "title": "Appearance Settings",
       "default": "Lime / Ember",
       "accentColor": "Accent Colour",
@@ -212,15 +219,14 @@
       "weakestDesc": "How many characters to include when practicing 'Weakest' sets"
     },
     "account": {
+      "importGuestConfirm": "Copy this browser’s guest learning history into your account? Import only if the practice history belongs to you.",
+      "importGuestProgress": "Import guest progress",
       "title": "Private account",
       "description": "Keep your progress available on every device while staying offline-first.",
       "notConfigured": "Accounts are not configured for this deployment yet. Guest progress continues to work locally.",
       "signedInAs": "Signed in as",
       "email": "Email address",
       "emailDescription": "Your recovery email is used for password recovery by the owner.",
-      "inviteKey": "Owner invite key",
-      "inviteDescription": "Required only when creating a new account.",
-      "invitePlaceholder": "Paste your owner key",
       "guestDescription": "Your learning data is currently stored locally. Create an account to sync it across devices.",
       "signOut": "Sign out",
       "syncNow": "Sync now",
@@ -249,16 +255,12 @@
     "createTitle": "Create account",
     "createHeading": "Make your progress portable.",
     "createDescription": "Create a private Studio account and keep your learning history available wherever you practice.",
-    "createSubtitle": "An owner-issued invite key is required for beta access.",
+    "createSubtitle": "Choose a username and enter an email for password recovery.",
     "notConfigured": "Accounts are not configured for this deployment yet. Guest progress continues to work locally.",
     "username": "Username",
     "recoveryEmail": "Recovery email",
     "password": "Password",
     "confirmPassword": "Confirm password",
-    "inviteKey": "Invite key",
-    "invitePlaceholder": "Owner-issued key",
-    "inviteInfoLabel": "About the invite key",
-    "inviteInfo": "This key is needed to create a new account, only given by owner. Contact contact@davidbelesp.com for beta-access.",
     "passwordMismatch": "Passwords do not match.",
     "loginAction": "Log in",
     "createAction": "Create account",
@@ -268,20 +270,21 @@
     "passwordRecovery": "Password recovery is handled by the owner for now.",
     "invalidLogin": "Invalid username or password.",
     "errors": {
+      "deleteFailed": "The account could not be deleted. Try again.",
       "notConfigured": "Accounts are not configured for this deployment yet.",
       "invalidUsername": "Use 3–24 lowercase letters, numbers, underscores, or hyphens for your username.",
       "usernameTaken": "That username is already taken.",
       "passwordLength": "Password must be at least 8 characters.",
       "required": "Please complete every field.",
-      "invalidKey": "That invitation key is invalid.",
-      "usedKey": "That invitation key has already been used.",
+      "signupRateLimited": "Too many accounts are being created right now. Try again in a minute.",
       "databaseNotReady": "The account service is not fully configured yet. Please try again later.",
-      "createFailed": "We could not create that account. Check your details and invitation key.",
+      "createFailed": "We could not create that account. Check your details and try again.",
       "signInAfterCreate": "Account created, but automatic sign-in failed. Please log in.",
       "invalidLogin": "Invalid username or password."
     }
   },
   "grammar": {
+    "recordingUnavailable": "The recording for {{expression}} is unavailable. Try again when online.",
     "title": "Grammar",
     "kicker": "SENTENCE LAB",
     "heading": "Make meaning visible.",
@@ -338,6 +341,14 @@
     "pauseAudio": "Pause audio for {{expression}}"
   },
   "quiz": {
+    "content": "Quiz content",
+    "completedQuestions": "{{total}} questions completed",
+    "details": "Session details",
+    "round": "Round {{count}}",
+    "scoreCount": "Score {{count}}",
+    "sequenceAnswer": "Your sequence",
+    "sequencePool": "Available characters",
+    "removeSequenceCharacter": "Remove {{char}} from position {{position}}",
     "title": "Practice session",
     "kicker": "LEARNING STUDIO",
     "subtitle": "Build recall one focused question at a time.",
@@ -361,6 +372,9 @@
       "default": "Solve"
     },
     "actions": {
+      "skipDrawing": "Skip drawing",
+      "finish": "Finish Quiz",
+      "checking": "Checking drawing",
       "check": "Check Answer",
       "next": "Next Question",
       "override": "I was correct",
@@ -470,6 +484,7 @@
     "grammarDescription": "Build sentence patterns with a focused grammar lesson."
   },
   "kanji": {
+    "browseDescription": "Browse by level, open a character, or build a focused practice set.",
     "title": "Kanji Compendium",
     "subtitle": "Explore and select Kanjis for practice",
     "selectedSummary": "selected",
@@ -515,10 +530,14 @@
     }
   },
   "practice": {
+    "selectRow": "Select row: {{readings}}",
+    "selectKana": "Select {{glyph}} ({{reading}})",
     "dakuon": "Dakuon (Voiced)",
     "handakuon": "Handakuon (Semi-voiced)"
   },
   "canvas": {
+    "emptyDrawing": "Draw an answer before checking.",
+    "recognitionPrivacy": "Handwriting recognition sends your strokes to Google’s handwriting service.",
     "title": "Free Practice",
     "recognize": "Recognize (AI)",
     "thinking": "Thinking...",
@@ -531,6 +550,8 @@
     "liveError": "Recognition unavailable — try again"
   },
   "vocabulary": {
+    "quizCurrentResults": "Quiz current results",
+    "resultsRegion": "Dictionary results",
     "title": "Vocabulary Hub",
     "subtitle": "Learn Japanese words by category",
     "entries": "entries",
@@ -704,11 +725,13 @@
     "noteLineTwo": "Sharp memory.",
     "localSynced": "LOCAL PROGRESS SYNCED",
     "more": "More",
-    "signIn": "Sign In",
+    "signIn": "Create account",
     "login": "Log in",
     "accountAvatar": "Account for {{username}}"
   },
   "numbers": {
+    "showReading": "Show reading",
+    "answer": "Your answer",
     "title": "Numbers",
     "subtitle": "Build confidence reading Japanese numbers in different directions.",
     "homeTitle": "Choose your number workout.",

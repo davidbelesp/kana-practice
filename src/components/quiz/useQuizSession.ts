@@ -31,8 +31,8 @@ export const useQuizSession = ({ total, onFinished }: UseQuizSessionOptions) => 
     return true;
   }, [feedback, phase]);
 
-  const advance = useCallback(() => {
-    if (phase !== "feedback") return false;
+  const advance = useCallback((mode: "answered" | "skip" = "answered") => {
+    if (phase !== (mode === "skip" ? "answering" : "feedback")) return false;
     const nextIndex = questionIndex + 1;
     if (nextIndex >= total) {
       setPhase("results");

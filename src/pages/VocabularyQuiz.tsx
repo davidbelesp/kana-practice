@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, RotateCcw, X } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ArrowRight, RotateCcw } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { QuizWorkspace } from "../components/quiz/QuizWorkspace";
 import { useSettings } from "../contexts/SettingsContext";
@@ -10,7 +10,7 @@ import { generateVocabularyQuizDeck } from "../utils/vocabularyQuiz";
 import { resolveVocabularyEntriesById } from "../services/vocabularySearchClient";
 import type { VocabularyItem } from "../types/Vocabulary";
 import type { VocabularyQuizState } from "../types/VocabularyQuiz";
-import "./VocabularyQuiz.css";
+import { QuizFeedback, QuizOption, QuizResults, QuizStatePanel } from "../components/quiz/QuizSurfaces";
 
 export const VocabularyQuiz = () => {
   const { t, i18n } = useTranslation();
@@ -18,6 +18,7 @@ export const VocabularyQuiz = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const state = location.state as VocabularyQuizState | null;
+  const returnTo = state?.search ? `/vocabulary?${new URLSearchParams(state.search).toString()}` : "/vocabulary";
   const [entries, setEntries] = useState<VocabularyItem[]>([]);
   const [dictionaryState, setDictionaryState] = useState<"loading" | "ready" | "error">("loading");
   const [questionIndex, setQuestionIndex] = useState(0);
@@ -26,12 +27,18 @@ export const VocabularyQuiz = () => {
   const [finished, setFinished] = useState(false);
   const [deckSeed, setDeckSeed] = useState(0);
   const historySavedRef = useRef(false);
-  const sessionStartedAtRef = useRef(Date.now());
+  const [initialSession] = useState(() => {
+    const startedAt = Date.now();
+    return { startedAt, id: `vocabulary-${startedAt}-${Math.random().toString(36).slice(2)}` };
+  });
+  const sessionStartedAtRef = useRef(initialSession.startedAt);
   const answerResultsRef = useRef<Array<{ itemId: string; correct: boolean }>>([]);
-  const sessionIdRef = useRef(`vocabulary-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const sessionIdRef = useRef(initialSession.id);
 
+  const promptId = useId();
+  const promptTextId = useId();
   const currentLanguage = i18n.language.split("-")[0];
-  const entryIds = state?.entryIds ?? [];
+  const entryIds = useMemo(() => state?.entryIds ?? [], [state?.entryIds]);
 
   useEffect(() => {
     if (!state?.entryIds?.length || state.from !== "/vocabulary") {
@@ -62,12 +69,6 @@ export const VocabularyQuiz = () => {
     () => generateVocabularyQuizDeck(selectedEntries, settings.questionsPerQuiz, currentLanguage),
     [currentLanguage, deckSeed, selectedEntries, settings.questionsPerQuiz],
   );
-
-  useEffect(() => {
-    if (dictionaryState === "ready" && deck.length === 0 && selectedEntries.length > 0) {
-      setFinished(true);
-    }
-  }, [deck.length, dictionaryState, selectedEntries.length]);
 
   const currentQuestion = deck[questionIndex];
   const isCorrect = selectedAnswer !== null && currentQuestion ? selectedAnswer === currentQuestion.correctAnswer : null;
@@ -100,6 +101,9 @@ export const VocabularyQuiz = () => {
 
   const restart = () => {
     historySavedRef.current = false;
+    answerResultsRef.current = [];
+    sessionStartedAtRef.current = Date.now();
+    sessionIdRef.current = `vocabulary-${sessionStartedAtRef.current}-${Math.random().toString(36).slice(2)}`;
     setDeckSeed((value) => value + 1);
     setQuestionIndex(0);
     setSelectedAnswer(null);
@@ -107,91 +111,84 @@ export const VocabularyQuiz = () => {
     setFinished(false);
   };
 
+  const workspace = {
+    title: t("vocabulary.quiz.title"),
+    backTo: returnTo,
+    backLabel: t("vocabulary.quiz.quit"),
+    total: deck.length,
+    questionIndex,
+    score,
+    attempts: questionIndex + (selectedAnswer === null ? 0 : 1),
+    details: <p>{t("vocabulary.quiz.sourceLabel")} · {entryIds.length} {t("vocabulary.entries")}</p>,
+  };
+
   if (!state?.entryIds?.length) return null;
 
   if (dictionaryState === "loading") {
-    return <QuizWorkspace title={t("vocabulary.quiz.title")} sourceLabel={t("vocabulary.quiz.kicker")} total={0} questionIndex={0} score={0} attempts={0} backTo="/vocabulary" backLabel={t("common.back")}><div className="vocabulary-quiz-loading glass-panel">{t("vocabulary.loading")}</div></QuizWorkspace>;
+    return (
+      <QuizWorkspace {...workspace} phase="loading" backLabel={t("common.back")}>
+        <QuizStatePanel title={t("vocabulary.loading")} loading />
+      </QuizWorkspace>
+    );
   }
 
-  if (dictionaryState === "error" || (dictionaryState === "ready" && deck.length === 0)) {
+  if (dictionaryState === "error" || !currentQuestion) {
     return (
-      <QuizWorkspace title={t("vocabulary.quiz.title")} sourceLabel={t("vocabulary.quiz.kicker")} total={deck.length} questionIndex={0} score={0} attempts={0} backTo="/vocabulary" backLabel={t("common.back")}>
-        <div className="vocabulary-quiz-container vocabulary-quiz-empty">
-          <div className="glass-panel vocabulary-quiz-empty-card">
-            <span className="vocabulary-quiz-kicker">{t("vocabulary.quiz.kicker")}</span>
-            <h1>{t("vocabulary.quiz.notEnoughTitle")}</h1>
-            <p>{t("vocabulary.quiz.notEnoughHint")}</p>
-            <button className="btn-primary" onClick={() => navigate("/vocabulary")}><ArrowRight size={16} />{t("vocabulary.quiz.backToVocabulary")}</button>
-          </div>
-        </div>
+      <QuizWorkspace {...workspace} phase="empty" backLabel={t("common.back")}>
+        <QuizStatePanel title={t("vocabulary.quiz.notEnoughTitle")}>
+          <p>{t("vocabulary.quiz.notEnoughHint")}</p>
+          <Link className="btn-primary" to={returnTo}>{t("vocabulary.quiz.backToVocabulary")}</Link>
+        </QuizStatePanel>
       </QuizWorkspace>
     );
   }
 
   if (finished) {
     return (
-      <QuizWorkspace title={t("vocabulary.quiz.title")} sourceLabel={t("vocabulary.quiz.kicker")} total={deck.length} questionIndex={deck.length} score={score} attempts={questionIndex} backTo="/vocabulary" backLabel={t("common.back")}>
-        <div className="vocabulary-quiz-container vocabulary-quiz-results">
-          <div className="glass-panel vocabulary-quiz-results-card">
-            <span className="vocabulary-quiz-kicker">{t("vocabulary.quiz.kicker")}</span>
-            <h1>{t("vocabulary.quiz.resultsTitle")}</h1>
-            <div className="vocabulary-quiz-final-score">{score}<span>/ {deck.length}</span></div>
-            <p>{t("vocabulary.quiz.accuracy", { percent: deck.length ? Math.round((score / deck.length) * 100) : 0 })}</p>
-            <div className="vocabulary-quiz-result-actions">
-              <button className="btn-primary" onClick={restart}><RotateCcw size={16} />{t("vocabulary.quiz.retry")}</button>
-              <button className="btn-secondary" onClick={() => navigate("/vocabulary")}><ArrowRight size={16} />{t("vocabulary.quiz.backToVocabulary")}</button>
-            </div>
-          </div>
-        </div>
+      <QuizWorkspace {...workspace} phase="results" backLabel={t("common.back")}>
+        <QuizResults title={t("vocabulary.quiz.resultsTitle")} score={score} total={deck.length}>
+          <button type="button" className="btn-primary" onClick={restart}><RotateCcw size={16} aria-hidden="true" />{t("vocabulary.quiz.retry")}</button>
+          <Link className="btn-secondary" to={returnTo}>{t("vocabulary.quiz.backToVocabulary")}</Link>
+        </QuizResults>
       </QuizWorkspace>
     );
   }
 
+  const isAnswered = selectedAnswer !== null;
+  const actions = (
+    <button type="button" className="btn-primary" data-quiz-advance onClick={handleNext} disabled={!isAnswered}>
+      {t(questionIndex === deck.length - 1 ? "vocabulary.quiz.finish" : "vocabulary.quiz.next")}
+      <ArrowRight size={17} aria-hidden="true" />
+    </button>
+  );
+
   return (
-    <QuizWorkspace title={t("vocabulary.quiz.title")} sourceLabel={t("vocabulary.quiz.kicker")} sourceDetail={t("vocabulary.quiz.subtitle")} total={deck.length} questionIndex={questionIndex} score={score} attempts={questionIndex} railContent={<><span className="quiz-rail-context-label">{t("vocabulary.quiz.sourceLabel")}</span><strong className="quiz-rail-context-value">{entryIds.length} {t("vocabulary.entries")}</strong></>} backTo="/vocabulary" backLabel={t("vocabulary.quiz.quit")}>
-      <div className="vocabulary-quiz-container">
-        <header className="vocabulary-quiz-header">
-          <div>
-            <span className="vocabulary-quiz-kicker">{t("vocabulary.quiz.kicker")}</span>
-            <h1>{t("vocabulary.quiz.title")}</h1>
-            <p>{t("vocabulary.quiz.subtitle")}</p>
-          </div>
-          <div className="vocabulary-quiz-score"><span>{t("vocabulary.quiz.score")}</span><strong>{score} / {questionIndex}</strong></div>
-        </header>
-
-        <div className="vocabulary-quiz-progress" aria-label={t("vocabulary.quiz.progress", { current: questionIndex + 1, total: deck.length })}>
-          <div className="vocabulary-quiz-progress-meta"><span>{t("vocabulary.quiz.question", { current: questionIndex + 1, total: deck.length })}</span><span>{t("vocabulary.quiz.remaining", { count: deck.length - questionIndex - 1 })}</span></div>
-          <div className="vocabulary-quiz-progress-track"><span style={{ width: `${(questionIndex / deck.length) * 100}%` }} /></div>
+    <QuizWorkspace {...workspace} phase="playing" actions={actions} advanceReady={isAnswered}>
+      <article className="quiz-question" aria-labelledby={promptId}>
+        <div className="quiz-prompt">
+          <h2 id={promptId} aria-describedby={promptTextId} tabIndex={-1} data-quiz-heading>{t("vocabulary.quiz.chooseMeaning")}</h2>
+          <p id={promptTextId} className="quiz-prompt-text" lang="ja">{currentQuestion.japanese}</p>
+          <p className="quiz-prompt-reading">
+            <span lang="ja">{currentQuestion.hiragana}</span>
+            {currentQuestion.romaji && <> / {currentQuestion.romaji}</>}
+          </p>
         </div>
-
-        <main className="glass-panel vocabulary-question-card">
-          <div className="vocabulary-question-prompt">
-            <span>{t("vocabulary.quiz.chooseMeaning")}</span>
-            <strong lang="ja">{currentQuestion.japanese}</strong>
-            <p><span lang="ja">{currentQuestion.hiragana}</span> <i>/ {currentQuestion.romaji || "—"}</i></p>
-          </div>
-          <div className="vocabulary-answer-grid" role="group" aria-label={t("vocabulary.quiz.chooseMeaning")}>
-            {currentQuestion.options.map((option) => {
-              const optionCorrect = selectedAnswer !== null && option === currentQuestion.correctAnswer;
-              const optionWrong = selectedAnswer === option && !optionCorrect;
-              return (
-                <button
-                  key={option}
-                  className={`vocabulary-answer-option ${optionCorrect ? "correct" : ""} ${optionWrong ? "incorrect" : ""}`}
-                  onClick={() => handleAnswer(option)}
-                  disabled={selectedAnswer !== null}
-                >
-                  <span>{option}</span>
-                  {optionCorrect && <Check size={17} aria-hidden="true" />}
-                  {optionWrong && <X size={17} aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-          {selectedAnswer !== null && <div className={`vocabulary-answer-feedback ${isCorrect ? "correct" : "incorrect"}`} role="status"><strong>{isCorrect ? t("vocabulary.quiz.correct") : t("vocabulary.quiz.incorrect")}</strong><span>{isCorrect ? t("vocabulary.quiz.correctHint") : t("vocabulary.quiz.correctAnswer", { answer: currentQuestion.correctAnswer })}</span></div>}
-          <button className="btn-primary vocabulary-next-button" onClick={handleNext} disabled={selectedAnswer === null}>{questionIndex >= deck.length - 1 ? t("vocabulary.quiz.finish") : t("vocabulary.quiz.next")}<ArrowRight size={16} /></button>
-        </main>
-      </div>
+        <div className="quiz-options" role="group" aria-labelledby={promptId}>
+          {currentQuestion.options.map((option) => (
+            <QuizOption key={option} disabled={isAnswered}
+              correct={isAnswered && option === currentQuestion.correctAnswer}
+              incorrect={isCorrect === false && selectedAnswer === option}
+              onClick={() => handleAnswer(option)}
+            >
+              {option}
+            </QuizOption>
+          ))}
+        </div>
+        <QuizFeedback correct={isCorrect}>
+          <strong>{t(isCorrect ? "vocabulary.quiz.correct" : "vocabulary.quiz.incorrect")}</strong>
+          <span>{isCorrect ? t("vocabulary.quiz.correctHint") : t("vocabulary.quiz.correctAnswer", { answer: currentQuestion.correctAnswer })}</span>
+        </QuizFeedback>
+      </article>
     </QuizWorkspace>
   );
 };

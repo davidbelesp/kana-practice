@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -6,12 +5,15 @@ import {
   DEFAULT_SETTINGS,
   ALL_QUESTION_TYPES,
   makeGradientFromHex,
+  paletteHasReadableText,
   type AppSettings,
   type CustomThemeColors,
 } from "../contexts/SettingsContext";
 import type { QuestionType } from "../types/QuizTypes";
 import { AppShell } from "../components/ui/AppShell";
 import { ClipboardList, Palette, Zap, Settings as SettingsIcon, UserRound, type LucideIcon } from "lucide-react";
+import { clearLocalProgress } from "../utils/progressRepository";
+import { linksStorageKey } from "../utils/usefulLinks";
 import { useAccount } from "../contexts/AccountContext";
 import "./Settings.css";
 
@@ -56,13 +58,22 @@ export const Settings = () => {
   const { t } = useTranslation();
 
   const { settings, updateSetting, resetSettings } = useSettings();
-  const { configured, user, username, syncStatus, lastSyncedAt, error: accountError, signOut, syncNow, exportAccountData, deleteCloudAccount } = useAccount();
-  const [activeTab, setActiveTab] = useState<TabId>("quiz");
-  const [searchParams] = useSearchParams();
+  const { configured, user, username, syncStatus, lastSyncedAt, error: accountError, signOut, syncNow, importGuestProgress, exportAccountData, deleteCloudAccount } = useAccount();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = TABS.find(({ id }) => id === searchParams.get("tab"))?.id ?? "quiz";
+  const changeTab = (tab: TabId) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", tab);
+    setSearchParams(next);
+  };
 
-  useEffect(() => {
-    if (searchParams.get("tab") === "account") setActiveTab("account");
-  }, [searchParams]);
+  const changeLanguage = (language: AppSettings["language"]) => {
+    updateSetting("language", language);
+    if (!searchParams.has("lang")) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("lang", language);
+    setSearchParams(next, { replace: true });
+  };
 
   const QUESTION_TYPE_META: Record<QuestionType, { label: string; desc: string; emoji: string }> = {
     "single-choice-romaji": {
@@ -132,7 +143,9 @@ export const Settings = () => {
             <button
               key={tab.id}
               className={`settings-tab-btn ${activeTab === tab.id ? "active" : ""}`}
-              onClick={() => setActiveTab(tab.id)}
+              type="button"
+              aria-current={activeTab === tab.id ? "page" : undefined}
+              onClick={() => changeTab(tab.id)}
             >
               <tab.Icon size={16} strokeWidth={2} className="tab-icon" />
               <span className="tab-label">{t(tab.labelKey)}</span>
@@ -141,7 +154,7 @@ export const Settings = () => {
         </nav>
 
         {/*  Content 80%  */}
-        <main className="settings-content glass-panel">
+        <div className="settings-content glass-panel">
 
           {/*  Quiz Tab  */}
           {activeTab === "quiz" && (
@@ -258,8 +271,9 @@ export const Settings = () => {
                   <span className="setting-desc">{t("settings.quiz.numbersRangeDesc")}</span>
                 </div>
                 <div className="setting-control numbers-range-control">
-                  <label className="range-label">{t("settings.quiz.numbersMin")}</label>
+                  <label className="range-label" htmlFor="numbers-min">{t("settings.quiz.numbersMin")}</label>
                   <input
+                    id="numbers-min"
                     type="number"
                     min={1}
                     max={settings.numbersMax - 1}
@@ -271,8 +285,9 @@ export const Settings = () => {
                     className="numbers-range-input"
                   />
                   <span className="range-separator">–</span>
-                  <label className="range-label">{t("settings.quiz.numbersMax")}</label>
+                  <label className="range-label" htmlFor="numbers-max">{t("settings.quiz.numbersMax")}</label>
                   <input
+                    id="numbers-max"
                     type="number"
                     min={settings.numbersMin + 1}
                     max={1000000}
@@ -356,6 +371,7 @@ export const Settings = () => {
                       ),
                     }}
                   />
+                  {!paletteHasReadableText(settings.customTheme) && <p className="settings-contrast-warning" role="status">{t("settings.appearance.contrastWarning")}</p>}
                 </div>
                 <div className="palette-editor-grid">
                   {PALETTE_FIELDS.map(({ key, labelKey, descriptionKey }) => (
@@ -418,7 +434,7 @@ export const Settings = () => {
 
               <div className="setting-row">
                 <div className="setting-info">
-                  <span className="setting-label">{t("settings.practice.masteryThreshold")}</span>
+                  <label className="setting-label" htmlFor="mastery-threshold">{t("settings.practice.masteryThreshold")}</label>
                   <span className="setting-desc">
                     {t("settings.practice.masteryDesc")}
                   </span>
@@ -442,7 +458,7 @@ export const Settings = () => {
 
               <div className="setting-row">
                 <div className="setting-info">
-                  <span className="setting-label">{t("settings.practice.weakestCount")}</span>
+                  <label className="setting-label" htmlFor="weakest-char-count">{t("settings.practice.weakestCount")}</label>
                   <span className="setting-desc">
                     {t("settings.practice.weakestDesc")}
                   </span>
@@ -481,13 +497,15 @@ export const Settings = () => {
                   <div className="chip-group">
                     <button
                       className={`chip ${settings.language === "en" ? "active" : ""}`}
-                      onClick={() => updateSetting("language", "en")}
+                      lang="en" aria-pressed={settings.language === "en"}
+                      onClick={() => changeLanguage("en")}
                     >
                       English
                     </button>
                     <button
                       className={`chip ${settings.language === "es" ? "active" : ""}`}
-                      onClick={() => updateSetting("language", "es")}
+                      lang="es" aria-pressed={settings.language === "es"}
+                      onClick={() => changeLanguage("es")}
                     >
                       Español
                     </button>
@@ -506,8 +524,11 @@ export const Settings = () => {
                     onClick={() => {
                       if (window.confirm(t("settings.general.resetConfirm"))) {
                         resetSettings();
-                        localStorage.clear();
-                        window.location.reload();
+                        clearLocalProgress();
+                        if (!user) {
+                          localStorage.removeItem(linksStorageKey(null));
+                          window.location.reload();
+                        }
                       }
                     }}
                   >
@@ -524,8 +545,8 @@ export const Settings = () => {
               {!configured ? <div className="account-notice">{t("settings.account.notConfigured")}</div> : user ? <>
                 <div className="account-profile-card"><div><span className="setting-label">{t("settings.account.signedInAs")}</span><strong>{username ?? user.email}</strong><small>{user.email}</small></div><span className={`account-sync-status ${syncStatus}`}>{t(`settings.account.sync.${syncStatus}`)}</span></div>
                 {lastSyncedAt && <p className="setting-desc">{t("settings.account.lastSynced", { date: new Date(lastSyncedAt).toLocaleString() })}</p>}
-                {accountError && <div className="account-error">{accountError}</div>}
-                <div className="account-actions"><button className="btn-primary" onClick={() => void syncNow()} disabled={syncStatus === "syncing"}>{t("settings.account.syncNow")}</button><button className="btn-secondary" onClick={exportAccountData}>{t("settings.account.export")}</button><button className="btn-text" onClick={() => void signOut()}>{t("settings.account.signOut")}</button></div>
+                {accountError && <div className="account-error" role="alert">{t(accountError, { defaultValue: accountError })}</div>}
+                <div className="account-actions"><button className="btn-primary" onClick={() => void syncNow()} disabled={syncStatus === "syncing"}>{t("settings.account.syncNow")}</button><button className="btn-secondary" type="button" onClick={() => { if (window.confirm(t("settings.account.importGuestConfirm"))) importGuestProgress(); }}>{t("settings.account.importGuestProgress")}</button><button className="btn-secondary" onClick={exportAccountData}>{t("settings.account.export")}</button><button className="btn-text" onClick={() => void signOut()}>{t("settings.account.signOut")}</button></div>
                 <div className="setting-row setting-row--danger"><div className="setting-info"><span className="setting-label">{t("settings.account.deleteTitle")}</span><span className="setting-desc">{t("settings.account.deleteDescription")}</span></div><div className="setting-control"><button className="btn-secondary" onClick={() => { if (window.confirm(t("settings.account.deleteConfirm"))) void deleteCloudAccount(); }}>{t("settings.account.deleteButton")}</button></div></div>
               </> : <>
                 <div className="account-notice">{t("settings.account.guestDescription")}</div>
@@ -533,7 +554,7 @@ export const Settings = () => {
               </>}
             </section>
           )}
-        </main>
+        </div>
       </div>
       </div>
     </AppShell>

@@ -2,19 +2,22 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-// https://vite.dev/config/
 export default defineConfig({
+  cacheDir: "node_modules/.vite-app",
   plugins: [
     react(),
     VitePWA({
-      registerType: "autoUpdate",
-      includeAssets: ["favicon.ico", "apple-touch-icon.png", "kana.svg"],
+      registerType: "prompt",
+      includeAssets: ["kana.svg"],
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,mp3}"],
+      },
       manifest: {
         name: "Kana Practice",
         short_name: "Kana",
         description: "Master Japanese Hiragana and Katakana",
-        theme_color: "#0f172a",
-        background_color: "#0f172a",
+        theme_color: "#101111",
+        background_color: "#101111",
         display: "standalone",
         icons: [
           {

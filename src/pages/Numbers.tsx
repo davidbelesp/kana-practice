@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Headphones, Keyboard, Languages, ListChecks, RotateCw, SkipForward, Volume2 } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Headphones, Keyboard, Languages, ListChecks, RotateCw, SkipForward, Volume2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import classNames from "classnames";
 import { numberToJapanese, checkNumberAnswer, checkNumericAnswer } from "../utils/numberToJapanese";
 import { digitGroup, saveNumberResult } from "../utils/statsManager";
+import { getLearningOwner } from "../utils/learningStorage";
 import { recordCompletedSession, recordItemResults } from "../utils/progressRepository";
 import { useSettings } from "../contexts/SettingsContext";
 import { useNotification } from "../contexts/NotificationContext";
 import { AppShell } from "../components/ui/AppShell";
 import { QuizWorkspace } from "../components/quiz/QuizWorkspace";
+import { QuizFeedback, QuizOption } from "../components/quiz/QuizSurfaces";
 import { speakJapanese } from "../utils/speechUtils";
 import "./Numbers.css";
 
@@ -43,7 +44,7 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export const Numbers = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { settings } = useSettings();
   const { showNotification } = useNotification();
   const { numbersMin, numbersMax } = settings;
@@ -55,14 +56,25 @@ export const Numbers = () => {
   const [score, setScore] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [roundIndex, setRoundIndex] = useState(0);
+  const [showReading, setShowReading] = useState(false);
   const [choices, setChoices] = useState<number[]>([]);
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const sessionStartedAtRef = useRef(Date.now());
-  const sessionIdRef = useRef(`numbers-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const promptId = useId();
+  const promptTextId = useId();
+  const formId = useId();
+  const inputId = useId();
+  const [initialSession] = useState(() => {
+    const startedAt = Date.now();
+    return { startedAt, id: `numbers-${startedAt}-${Math.random().toString(36).slice(2)}` };
+  });
+  const sessionStartedAtRef = useRef(initialSession.startedAt);
+  const sessionIdRef = useRef(initialSession.id);
+  const learningOwnerRef = useRef(getLearningOwner());
   const latestSessionRef = useRef({ mode: questionMode, attempts, score });
   const finalizedSessionRef = useRef<string | null>(null);
-  latestSessionRef.current = { mode: questionMode, attempts, score };
+  useLayoutEffect(() => {
+    latestSessionRef.current = { mode: questionMode, attempts, score };
+  }, [questionMode, attempts, score]);
   const japanese = useMemo(() => numberToJapanese(number), [number]);
 
   const buildChoices = useCallback((n: number) => shuffle([n, ...generateDistractors(n, numbersMin, numbersMax)]), [numbersMin, numbersMax]);
@@ -73,20 +85,18 @@ export const Numbers = () => {
     return modes[Math.floor(Math.random() * modes.length)];
   }, []);
 
-  const startRound = useCallback((mode: QuestionMode) => {
-    setRoundIndex((value) => value + 1);
+  const startRound = useCallback((mode: QuestionMode, first = false) => {
+    setRoundIndex((value) => first ? 0 : value + 1);
     const resolved = resolveRoundMode(mode);
     const next = randomInRange(numbersMin, numbersMax);
     setRoundMode(resolved);
+    setShowReading(false);
     setNumber(next);
     setInput("");
     setSelectedChoice(null);
     setStatus(null);
     setChoices(resolved === "multiple-choice" || resolved === "listening" ? buildChoices(next) : []);
   }, [buildChoices, numbersMax, numbersMin, resolveRoundMode]);
-
-  useEffect(() => { if (questionMode) startRound(questionMode); }, [questionMode, startRound]);
-  useEffect(() => { if (questionMode && status === null && (roundMode === "typing" || roundMode === "text-to-number")) inputRef.current?.focus(); }, [number, questionMode, roundMode, status]);
 
   const finishAnswer = useCallback((correct: boolean) => {
     setAttempts((value) => value + 1);
@@ -104,17 +114,16 @@ export const Numbers = () => {
 
   useEffect(() => () => {
     const latest = latestSessionRef.current;
+    if (getLearningOwner() !== learningOwnerRef.current) return;
     if (!latest.mode || latest.attempts === 0 || finalizedSessionRef.current === sessionIdRef.current) return;
     recordCompletedSession({ id: sessionIdRef.current, domain: "numbers", mode: latest.mode, source: "/numbers", startedAt: sessionStartedAtRef.current, total: latest.attempts, correct: latest.score });
     finalizedSessionRef.current = sessionIdRef.current;
   }, []);
 
   const handleSubmit = useCallback(() => {
-    if (!questionMode) return;
-    if (status !== null) { startRound(questionMode); return; }
-    if (!input.trim()) return;
+    if (status !== null || !input.trim()) return;
     finishAnswer(roundMode === "text-to-number" ? checkNumericAnswer(number, input) : checkNumberAnswer(number, input));
-  }, [finishAnswer, input, number, questionMode, roundMode, startRound, status]);
+  }, [finishAnswer, input, number, roundMode, status]);
 
   const handleChoiceSelect = useCallback((choice: number) => {
     if (status !== null) return;
@@ -144,10 +153,11 @@ export const Numbers = () => {
     setInput("");
     setSelectedChoice(null);
     setQuestionMode(mode);
+    startRound(mode, true);
     sessionStartedAtRef.current = Date.now();
     sessionIdRef.current = `numbers-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     finalizedSessionRef.current = null;
-  }, [finalizeSession]);
+  }, [finalizeSession, startRound]);
 
   if (!questionMode) {
     return (
@@ -155,13 +165,12 @@ export const Numbers = () => {
         <div className="numbers-home container">
           <header className="numbers-home-header">
             <div>
-              <span className="section-kicker">NUMBER LAB / START</span>
               <h1>{t("numbers.homeTitle")}</h1>
               <p>{t("numbers.homeSubtitle")}</p>
             </div>
             <div className="numbers-home-range glass-panel">
               <span>{t("numbers.rangeLabel")}</span>
-              <strong>{numbersMin.toLocaleString()}–{numbersMax.toLocaleString()}</strong>
+              <strong>{numbersMin.toLocaleString(i18n.language)}–{numbersMax.toLocaleString(i18n.language)}</strong>
               <small>{t("numbers.rangeHint")}</small>
             </div>
           </header>
@@ -181,29 +190,96 @@ export const Numbers = () => {
     );
   }
 
+  const isTyping = roundMode === "typing" || roundMode === "text-to-number";
+  const isListening = roundMode === "listening";
+  const prompt = t(isListening ? "numbers.promptListening" : roundMode === "typing" ? "numbers.prompt" : "numbers.promptChoice");
+  const readingVisible = !isListening || showReading || status !== null;
+  const isCorrect = status === null ? null : status === "correct";
+  const displayNumber = number.toLocaleString(i18n.language);
+  const range = t("numbers.range", { min: numbersMin.toLocaleString(i18n.language), max: numbersMax.toLocaleString(i18n.language) });
+
+  const actions = status !== null ? (
+    <button className="btn-primary" type="button" data-quiz-advance onClick={() => startRound(questionMode)}>
+      {t("numbers.next")}<ArrowRight size={17} aria-hidden="true" />
+    </button>
+  ) : isTyping ? (
+    <>
+      <button className="btn-secondary" type="button" onClick={() => startRound(questionMode)}>
+        <SkipForward size={16} aria-hidden="true" />{t("numbers.skip")}
+      </button>
+      <button className="btn-primary" type="submit" form={formId} disabled={!input.trim()}>
+        {t("quiz.actions.check")}
+      </button>
+    </>
+  ) : (
+    <button className="btn-primary" type="button" disabled>
+      {t("numbers.next")}<ArrowRight size={17} aria-hidden="true" />
+    </button>
+  );
+
   return (
-      <QuizWorkspace title={t("numbers.title")} sourceLabel="NUMBER LAB" sourceDetail={t("numbers.subtitle")} questionIndex={attempts} fontQuestionKey={roundIndex} total={Math.max(attempts + 1, 1)} score={score} attempts={attempts} remaining={0} railContent={<><span className="quiz-rail-context-label">{t("numbers.activeMode")}</span><strong className="quiz-rail-context-value">{activeMode?.label}</strong><button className="btn-text numbers-change-mode" onClick={() => { finalizeSession(); setQuestionMode(null); }}>{t("numbers.changeMode")}</button><span className="quiz-rail-context-label">{t("numbers.range", { min: numbersMin.toLocaleString(), max: numbersMax.toLocaleString() })}</span></>} backTo="/" backLabel={t("common.back")}>
-      <div className="numbers-container numbers-studio-page">
-        <div className="numbers-mode-panel glass-panel numbers-inline-mode"><span className="section-kicker">{t("numbers.activeMode")}</span><strong>{activeMode?.label}</strong><button className="btn-text numbers-change-mode" onClick={() => { finalizeSession(); setQuestionMode(null); }}>{t("numbers.changeMode")}</button></div>
+    <QuizWorkspace title={t("numbers.title")} phase="playing" questionIndex={roundIndex}
+      score={score} attempts={attempts} backTo="/" backLabel={t("common.back")}
+      actions={actions} advanceReady={status !== null} fitKeyboard={isTyping && status === null}
+      details={<p>{t("numbers.activeMode")}: {activeMode?.label} · {range}</p>}
+    >
+      <article className="quiz-question" aria-labelledby={promptId}>
+        <div className="numbers-question-meta">
+          <span>{activeMode?.label}</span>
+          <button type="button" className="numbers-change-mode" onClick={() => { finalizeSession(); setQuestionMode(null); }}>
+            {t("numbers.changeMode")}
+          </button>
+        </div>
 
-        <main className="numbers-workspace">
-          <div className={classNames("numbers-card glass-panel", status)}>
-            <div className="numbers-card-meta"><span>{t("numbers.roundMode", { mode: t(roundMode === "multiple-choice" ? "numbers.modeChoice" : roundMode === "text-to-number" ? "numbers.modeTextToNumber" : `numbers.mode${roundMode[0].toUpperCase()}${roundMode.slice(1)}`) })}</span><span>{t("numbers.range", { min: numbersMin.toLocaleString(), max: numbersMax.toLocaleString() })}</span></div>
+        <div className="quiz-prompt">
+          <h2 id={promptId} aria-describedby={readingVisible ? promptTextId : undefined} tabIndex={-1} data-quiz-heading>{prompt}</h2>
+          {roundMode === "typing" ? (
+            <p id={promptTextId} className="quiz-prompt-text is-glyph">{displayNumber}</p>
+          ) : readingVisible && (
+            <>
+              <p id={promptTextId} className="quiz-prompt-text" lang="ja">{japanese.hiragana}</p>
+              {!isTyping && <p className="quiz-prompt-reading">{japanese.romaji}</p>}
+            </>
+          )}
+          {isListening && (
+            <div className="numbers-listening-actions">
+              <button type="button" className="btn-secondary" onClick={readAloud}><Volume2 size={17} aria-hidden="true" />{t("numbers.playAudio")}</button>
+              {!readingVisible && <button type="button" className="btn-secondary" onClick={() => setShowReading(true)}>{t("numbers.showReading")}</button>}
+            </div>
+          )}
+        </div>
 
-            {roundMode === "typing" || roundMode === "text-to-number" ? <>
-              <div className="numbers-question"><span className="question-type">{t(roundMode === "text-to-number" ? "numbers.promptTextToNumber" : "numbers.prompt")}</span>{roundMode === "typing" ? <div className="numbers-display">{number.toLocaleString()}</div> : <div className="numbers-reading-hiragana numbers-text-prompt" lang="ja">{japanese.hiragana}</div>}</div>
-              <input ref={inputRef} className={classNames("numbers-input", status)} type="text" inputMode={roundMode === "text-to-number" ? "numeric" : "text"} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") handleSubmit(); }} placeholder={t(roundMode === "text-to-number" ? "numbers.numberPlaceholder" : "numbers.placeholder")} disabled={status !== null} autoComplete="off" autoCapitalize="none" />
-              <div className="numbers-actions"><button className="btn-primary" onClick={handleSubmit} disabled={status === null && !input.trim()}>{status !== null ? <><ArrowRight size={16} />{t("numbers.next")}</> : <><Check size={16} />{t("quiz.actions.check")}</>}</button>{status === null && <button className="btn-secondary" onClick={() => startRound(questionMode)}><SkipForward size={15} />{t("numbers.skip")}</button>}</div>
-            </> : <>
-              <div className="numbers-question"><span className="question-type">{roundMode === "listening" ? t("numbers.promptListening") : t("numbers.promptChoice")}</span><div className="numbers-reading">{japanese.romaji}</div><div className="numbers-reading-hiragana" lang="ja">{japanese.hiragana}</div>{roundMode === "listening" && <button className="btn-secondary listen-btn" onClick={readAloud}><Volume2 size={16} />{t("numbers.playAudio")}</button>}</div>
-              <div className="numbers-choices">{choices.map((choice) => <button key={choice} className={classNames("numbers-choice-btn", { correct: status !== null && choice === number, incorrect: status !== null && choice !== number, selected: selectedChoice === choice })} onClick={() => handleChoiceSelect(choice)} disabled={status !== null}>{choice.toLocaleString()}</button>)}</div>
-              {status !== null && <button className="btn-primary" onClick={() => startRound(questionMode)}><ArrowRight size={16} />{t("numbers.next")}</button>}
-            </>}
-
-            <div className="numbers-feedback" aria-live="polite">{status === "correct" && <div className="feedback correct"><Check size={17} />{t("quiz.feedback.correct")}</div>}{status === "incorrect" && <div className="feedback incorrect"><span>{t("quiz.feedback.incorrect")}</span><strong>{roundMode === "text-to-number" ? number.toLocaleString() : japanese.romaji}</strong>{roundMode !== "text-to-number" && <small lang="ja">{japanese.hiragana}</small>}</div>}</div>
+        {isTyping ? (
+          <form id={formId} onSubmit={(event) => { event.preventDefault(); handleSubmit(); }}>
+            <label htmlFor={inputId} className="quiz-sr-only">{t("numbers.answer")}</label>
+            <input id={inputId} className="numbers-input" data-quiz-keyboard type="text"
+              inputMode={roundMode === "text-to-number" ? "numeric" : "text"} enterKeyHint="done"
+              value={input} onChange={(event) => setInput(event.target.value)} disabled={status !== null}
+              placeholder={t(roundMode === "text-to-number" ? "numbers.numberPlaceholder" : "numbers.placeholder")}
+              autoComplete="off" autoCapitalize="none" spellCheck={false}
+            />
+          </form>
+        ) : (
+          <div className="quiz-options quiz-options-compact" role="group" aria-labelledby={promptId}>
+            {choices.map((choice) => (
+              <QuizOption key={choice} disabled={status !== null} onClick={() => handleChoiceSelect(choice)}
+                correct={status !== null && choice === number} incorrect={status === "incorrect" && choice === selectedChoice}
+              >
+                {choice.toLocaleString(i18n.language)}
+              </QuizOption>
+            ))}
           </div>
-        </main>
-      </div>
+        )}
+
+        <QuizFeedback correct={isCorrect}>
+          {isCorrect ? <strong>{t("quiz.feedback.correct")}</strong> : (
+            <>
+              <strong>{t("quiz.feedback.incorrect")}{roundMode === "text-to-number" ? displayNumber : japanese.romaji}</strong>
+              {roundMode !== "text-to-number" && <span lang="ja">{japanese.hiragana}</span>}
+            </>
+          )}
+        </QuizFeedback>
+      </article>
     </QuizWorkspace>
   );
 };

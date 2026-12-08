@@ -29,16 +29,33 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Type check and lint
+        run: |
+          pnpm exec tsc -b --noEmit
+          pnpm lint
+      - name: Test learning and isolated account policies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/kana-test-tools" --no-audit --no-fund @electric-sql/pglite@0.6.2 playwright-core@1.65.2
+          USEFUL_LINKS_PGLITE="$RUNNER_TEMP/kana-test-tools/node_modules/@electric-sql/pglite/dist/index.js" pnpm test
       - name: Build
         run: pnpm run build
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_BASE_PATH: /
+      - name: Smoke test production preview
+        run: |
+          node "$RUNNER_TEMP/kana-test-tools/node_modules/playwright-core/cli.js" install --with-deps chromium
+          pnpm preview --host 127.0.0.1 --port 5199 --strictPort &
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:5199/ > /dev/null; then break; fi
+            sleep 1
+          done
+          NODE_PATH="$RUNNER_TEMP/kana-test-tools/node_modules" node scripts/frontend-smoke.cjs
       - name: Add SPA fallback
         run: cp dist/index.html dist/404.html
       - name: Configure Pages

@@ -18,6 +18,7 @@ interface KanaCanvasProps {
   targetChar: string;
   onVerify: (accuracy: number) => void;
   isRevealed: boolean;
+  isInputLocked?: boolean;
   variant?: "quiz" | "free";
   showFeedback?: boolean;
   autoRecognize?: boolean;
@@ -36,7 +37,7 @@ interface SketchPath {
 }
 
 export interface KanaCanvasRef {
-  check: () => void;
+  check: () => Promise<"graded" | "empty" | "unavailable">;
   recognize: () => Promise<string[]>;
   clear: () => void;
   getPaths: () => Promise<SketchPath[]>;
@@ -47,6 +48,7 @@ export const KanaCanvas = forwardRef<KanaCanvasRef, KanaCanvasProps>(
     targetChar,
     onVerify,
     isRevealed,
+    isInputLocked = false,
     variant = "quiz",
     showFeedback = true,
     autoRecognize = true,
@@ -65,22 +67,35 @@ export const KanaCanvas = forwardRef<KanaCanvasRef, KanaCanvasProps>(
     const recognizedStrokeVersionRef = useRef(0);
     const requestVersionRef = useRef(0);
 
+    useEffect(() => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      requestVersionRef.current += 1;
+    }, []);
+
     useEffect(() => {
       targetCharRef.current = targetChar;
     }, [targetChar]);
 
-    const runRecognition = useCallback(async (): Promise<string[]> => {
-      if (!sketchRef.current) return [];
+    const runRecognition = useCallback(async (): Promise<string[] | null | undefined> => {
+      if (!sketchRef.current) return null;
       const requestVersion = ++requestVersionRef.current;
       const strokeVersion = strokeVersionRef.current;
       setIsProcessing(true);
       onRecognitionStateChange?.("recognizing");
 
-      const paths = await sketchRef.current.exportPaths();
-      if (!paths || paths.length === 0) {
+      const paths = await sketchRef.current.exportPaths().catch(() => null);
+      if (requestVersion !== requestVersionRef.current) return null;
+      const finish = (state: "ready" | "error") => {
         setIsProcessing(false);
-        onRecognitionStateChange?.("ready");
-        return [];
+        onRecognitionStateChange?.(state);
+      };
+      if (paths === null) {
+        finish("error");
+        return null;
+      }
+      if (paths.length === 0) {
+        finish("ready");
+        return undefined;
       }
 
       const trace = paths.map((p: SketchPath) => {
@@ -95,7 +110,7 @@ export const KanaCanvas = forwardRef<KanaCanvasRef, KanaCanvasProps>(
         return [strokeX, strokeY, strokeT];
       });
 
-      return new Promise<string[]>((resolve) => {
+      return new Promise<string[] | null>((resolve) => {
         handwriting.recognize(
           trace,
           {
@@ -103,33 +118,28 @@ export const KanaCanvas = forwardRef<KanaCanvasRef, KanaCanvasProps>(
             numOfReturn: 10,
           },
           (results: string[]) => {
-            if (requestVersion !== requestVersionRef.current || strokeVersion !== strokeVersionRef.current) {
-              resolve([]);
+            if (requestVersion !== requestVersionRef.current) {
+              resolve(null);
               return;
             }
-            setIsProcessing(false);
+            if (strokeVersion !== strokeVersionRef.current) { finish("ready"); resolve(null); return; }
             onRecognized?.(results);
-            onRecognitionStateChange?.("ready");
+            finish("ready");
             resolve(results);
           },
           (err: Error) => {
-            if (requestVersion !== requestVersionRef.current || strokeVersion !== strokeVersionRef.current) {
-              resolve([]);
+            if (requestVersion !== requestVersionRef.current) {
+              resolve(null);
               return;
             }
+            if (strokeVersion !== strokeVersionRef.current) { finish("ready"); resolve(null); return; }
             console.error("OCR Error:", err.message);
-            setIsProcessing(false);
-            onRecognitionStateChange?.("error");
-            resolve([]);
+            finish("error");
+            resolve(null);
           },
         );
       });
     }, [onRecognized, onRecognitionStateChange]);
-
-    const runOcr = useCallback(async (): Promise<number> => {
-      const results = await runRecognition();
-      return results.includes(targetCharRef.current) ? 100 : 0;
-    }, [runRecognition]);
 
     const handleClear = useCallback(() => {
       sketchRef.current?.clearCanvas();
@@ -145,20 +155,25 @@ export const KanaCanvas = forwardRef<KanaCanvasRef, KanaCanvasProps>(
 
     useImperativeHandle(ref, () => ({
       check: async () => {
-        const score = await runOcr();
+        if (timerRef.current) clearTimeout(timerRef.current);
+        const results = await runRecognition();
+        if (results === null) return "unavailable";
+        if (!results) return "empty";
+        const score = results.includes(targetCharRef.current) ? 100 : 0;
         if (showFeedback) {
           setLastScore(score);
           setIsPassing(score >= 70);
         }
         onVerify(score);
+        return "graded";
       },
-      recognize: runRecognition,
+      recognize: async () => (await runRecognition()) ?? [],
       clear: handleClear,
       getPaths: async () => {
         const paths = await sketchRef.current?.exportPaths();
         return paths || [];
       },
-    }), [handleClear, onVerify, runOcr, runRecognition, showFeedback]);
+    }), [handleClear, onVerify, runRecognition, showFeedback]);
 
     const handleStroke = useCallback(() => {
       strokeVersionRef.current += 1;
@@ -169,7 +184,7 @@ export const KanaCanvas = forwardRef<KanaCanvasRef, KanaCanvasProps>(
         if (recognizedStrokeVersionRef.current === strokeVersion) return;
         recognizedStrokeVersionRef.current = strokeVersion;
         const results = await runRecognition();
-        if (!showFeedback) return;
+        if (!showFeedback || !results) return;
         const score = results.includes(targetCharRef.current) ? 100 : 0;
         setLastScore(score);
         setIsPassing(score >= 70);
@@ -201,20 +216,23 @@ export const KanaCanvas = forwardRef<KanaCanvasRef, KanaCanvasProps>(
               border: "none",
               background: "transparent",
             }}
-            width="400px"
-            height="400px"
+            width="100%"
+            height="100%"
+            readOnly={isRevealed || isInputLocked}
+            touchAction={isRevealed || isInputLocked ? "pan-y" : "none"}
             strokeWidth={10}
-            strokeColor={variant === "free" ? "#ffffff" : "#1a1a1a"}
+            strokeColor="var(--canvas-ink)"
             canvasColor="transparent"
             onChange={handleStroke}
           />
         </div>
 
+        <small className="canvas-recognition-note">{t("canvas.recognitionPrivacy")}</small>
         <div className="canvas-controls">
           <button
             className="btn-secondary btn-sm"
             onClick={handleClearClick}
-            disabled={isRevealed}
+            disabled={isRevealed || isInputLocked}
             aria-label={t("common.clear")}
           >
             {t("common.clear")}

@@ -7,7 +7,7 @@ declare module "*/handwriting" {
         numOfReturn: number;
       },
       callback: (results: string[]) => void,
-      onError?: (err: any) => void,
+      onError?: (err: Error) => void,
     ) => void;
   };
   export default handwriting;

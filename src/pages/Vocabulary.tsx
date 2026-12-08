@@ -1,7 +1,8 @@
-import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUp, ArrowUpDown, Check, ChevronDown, Copy, LayoutGrid, List, Play, Search, SlidersHorizontal, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ModalDialog } from "../components/ui/ModalDialog";
 import { AppShell } from "../components/ui/AppShell";
 import { useNotification } from "../contexts/NotificationContext";
 import { prefetchRoute } from "../utils/routePrefetch";
@@ -21,24 +22,47 @@ const getTranslation = (translations: Translation[], language: string) =>
 
 const getCategory = (id: string) => DICTIONARY_CATEGORIES.find((category) => category.id === id);
 
+const filterViewport = "(max-width: 900px)";
+const isFilterDialog = () => window.matchMedia(filterViewport).matches;
+function subscribeFilterViewport(notify: () => void) {
+  const query = window.matchMedia(filterViewport);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
+
 export const Vocabulary: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { showNotification } = useNotification();
   const [visibleResults, setVisibleResults] = useState<VocabularyItem[]>([]);
-  const [searchState, setSearchState] = useState<"loading" | "ready" | "error">("loading");
+  const [settledSearch, setSettledSearch] = useState<{ key: string; status: "ready" | "error" }>();
   const [matchingEntryIds, setMatchingEntryIds] = useState<string[]>([]);
   const [totalResults, setTotalResults] = useState(0);
   const [totalEntries, setTotalEntries] = useState(0);
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
-  const [query, setQuery] = useState("");
-  const [activeCategories, setActiveCategories] = useState<DictionaryCategoryId[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get("q") ?? "";
+  const activeCategories = useMemo(() => searchParams.getAll("category").filter((id): id is DictionaryCategoryId => Boolean(getCategory(id))), [searchParams]);
+  const setQuery = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set("q", value); else next.delete("q");
+    setSearchParams(next, { replace: true });
+  };
   const [density, setDensity] = useState<Density>("cards");
-  const [sortMode, setSortMode] = useState<VocabularySortMode>("relevance");
-  const [filtersOpen, setFiltersOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 900);
+  const sort = searchParams.get("sort");
+  const sortMode = sort === "japanese" || sort === "difficulty" || sort === "category" ? sort : "relevance";
+  const setSortMode = (value: VocabularySortMode) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "relevance") next.delete("sort"); else next.set("sort", value);
+    setSearchParams(next);
+  };
+  const mobileFilters = useSyncExternalStore(subscribeFilterViewport, isFilterDialog, () => false);
+  const [filterOverride, setFiltersOpen] = useState<{ mobile: boolean; open: boolean }>();
+  const filtersOpen = filterOverride?.mobile === mobileFilters ? filterOverride.open : !mobileFilters;
+  const showFilters = (open: boolean) => setFiltersOpen({ mobile: mobileFilters, open });
   const [openFilterSection, setOpenFilterSection] = useState<(typeof CATEGORY_SECTIONS)[number]["id"] | null>(CATEGORY_SECTIONS[0].id);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [visibleLimit, setVisibleLimit] = useState(BATCH_SIZE);
+  const [pagination, setPagination] = useState<{ key: string; limit: number }>();
   const [commandStuck, setCommandStuck] = useState(false);
   const commandRef = useRef<HTMLElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
@@ -81,15 +105,14 @@ export const Vocabulary: React.FC = () => {
 
   const currentLanguage = i18n.language.split("-")[0];
   const deferredQuery = useDeferredValue(query);
+  const filterKey = JSON.stringify([deferredQuery, activeCategories, sortMode, currentLanguage]);
+  const visibleLimit = pagination?.key === filterKey ? pagination.limit : BATCH_SIZE;
+  const requestKey = `${filterKey}:${visibleLimit}`;
+  const searchState = settledSearch?.key === requestKey ? settledSearch.status : "loading";
   const hasMore = visibleResults.length < totalResults;
 
   useEffect(() => {
-    setVisibleLimit(BATCH_SIZE);
-  }, [activeCategories, deferredQuery, sortMode]);
-
-  useEffect(() => {
     const searchId = ++latestSearchRef.current;
-    setSearchState("loading");
 
     searchVocabulary({
       query: deferredQuery,
@@ -100,7 +123,7 @@ export const Vocabulary: React.FC = () => {
     }).then((response: VocabularySearchResponse) => {
       if (searchId !== latestSearchRef.current) return;
       if (response.status === "error") {
-        setSearchState("error");
+        setSettledSearch({ key: requestKey, status: "error" });
         return;
       }
       setVisibleResults(response.visibleEntries);
@@ -108,15 +131,16 @@ export const Vocabulary: React.FC = () => {
       setTotalResults(response.total);
       setTotalEntries(response.totalEntries);
       setCategoryCounts(response.categoryCounts);
-      setSearchState("ready");
+      setSettledSearch({ key: requestKey, status: "ready" });
     }).catch(() => {
-      if (searchId === latestSearchRef.current) setSearchState("error");
+      if (searchId === latestSearchRef.current) setSettledSearch({ key: requestKey, status: "error" });
     });
-  }, [activeCategories, currentLanguage, deferredQuery, sortMode, visibleLimit]);
+    return () => { latestSearchRef.current += 1; };
+  }, [activeCategories, currentLanguage, deferredQuery, requestKey, sortMode, visibleLimit]);
 
   const loadMore = useCallback(() => {
-    setVisibleLimit((current) => Math.min(current + BATCH_SIZE, totalResults));
-  }, [totalResults]);
+    setPagination((current) => ({ key: filterKey, limit: Math.min((current?.key === filterKey ? current.limit : BATCH_SIZE) + BATCH_SIZE, totalResults) }));
+  }, [filterKey, setPagination, totalResults]);
 
   useEffect(() => {
     const target = loadMoreRef.current;
@@ -136,16 +160,17 @@ export const Vocabulary: React.FC = () => {
     };
   }, [hasMore, loadMore, searchState, visibleResults.length]);
 
-  const toggleCategory = useCallback((category: DictionaryCategoryId) => {
-    setActiveCategories((current) => current.includes(category)
-      ? current.filter((value) => value !== category)
-      : [...current, category]);
-  }, []);
-
-  const clearSearch = useCallback(() => {
-    setQuery("");
-    setActiveCategories([]);
-  }, []);
+  const setActiveCategories = (categories: DictionaryCategoryId[], clearQuery = false) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("category");
+    categories.forEach((id) => next.append("category", id));
+    if (clearQuery) next.delete("q");
+    setSearchParams(next);
+  };
+  const toggleCategory = (category: DictionaryCategoryId) => setActiveCategories(activeCategories.includes(category)
+    ? activeCategories.filter((value) => value !== category)
+    : [...activeCategories, category]);
+  const clearSearch = () => setActiveCategories([], true);
 
   const scrollToTop = useCallback(() => {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -160,12 +185,12 @@ export const Vocabulary: React.FC = () => {
   }, [showNotification, t]);
 
   const quizEntryIds = matchingEntryIds;
-  const canStartQuiz = quizEntryIds.length >= 4;
+  const canStartQuiz = searchState === "ready" && query === deferredQuery && quizEntryIds.length >= 4;
 
   const startVocabularyQuiz = useCallback(() => {
     if (!canStartQuiz) return;
-    navigate("/vocabulary-quiz", { state: { entryIds: quizEntryIds, from: "/vocabulary" } });
-  }, [canStartQuiz, navigate, quizEntryIds]);
+    navigate("/vocabulary-quiz", { state: { entryIds: quizEntryIds, from: "/vocabulary", search: searchParams.toString() } });
+  }, [canStartQuiz, navigate, quizEntryIds, searchParams]);
 
   const renderEntry = (item: VocabularyItem, index: number) => {
     const translation = getTranslation(item.translation, currentLanguage);
@@ -197,6 +222,35 @@ export const Vocabulary: React.FC = () => {
     );
   };
 
+  const filterPanel = <>
+            <div className="dictionary-filter-heading"><div><h2>{t("vocabulary.categoriesTitle")}</h2></div><button className="btn-icon mobile-filter-close" onClick={() => showFilters(false)} aria-label={t("common.close")}><X size={16} /></button></div>
+            <button className={`dictionary-filter-btn ${activeCategories.length === 0 ? "active" : ""}`} onClick={() => setActiveCategories([])}><span>{t("vocabulary.allWords")}</span><strong>{totalEntries}</strong></button>
+            {CATEGORY_SECTIONS.map((section) => (
+              <div className="dictionary-category-section" key={section.id}>
+                <button
+                  className="dictionary-category-toggle"
+                  onClick={() => setOpenFilterSection((current) => current === section.id ? null : section.id)}
+                  aria-expanded={openFilterSection === section.id}
+                  aria-controls={`dictionary-filter-section-${section.id}`}
+                >
+                  <h3>{t(section.labelKey)}</h3>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                <div id={`dictionary-filter-section-${section.id}`} className="dictionary-category-options" hidden={openFilterSection !== section.id}>
+                  {DICTIONARY_CATEGORIES.filter((category) => category.section === section.id).map((category) => (
+                    <button key={category.id} className={`dictionary-filter-btn ${activeCategories.includes(category.id) ? "active" : ""}`} aria-pressed={activeCategories.includes(category.id)} onClick={() => toggleCategory(category.id)} title={t(category.descriptionKey)}>
+                      <span>{t(category.labelKey)}</span><strong>{categoryCounts[category.id] ?? 0}</strong>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <button className={`dictionary-back-to-top ${showBackToTop ? "is-visible" : ""}`} onClick={scrollToTop} disabled={!showBackToTop} aria-label={t("vocabulary.backToTop")}>
+              <ArrowUp size={15} aria-hidden="true" />
+              <span>{t("vocabulary.backToTop")}</span>
+            </button>
+  </>;
+
   return (
     <AppShell title={t("vocabulary.title")} className="vocabulary-shell">
       <div className="container dictionary-container">
@@ -219,7 +273,7 @@ export const Vocabulary: React.FC = () => {
             {query && <button className="btn-icon dictionary-clear" onClick={() => setQuery("")} aria-label={t("common.clear")}><X size={16} /></button>}
           </div>
           <div className="dictionary-toolbar">
-            <button className={`btn-secondary filter-toggle ${filtersOpen ? "active" : ""}`} onClick={() => setFiltersOpen((open) => !open)}><SlidersHorizontal size={16} />{t("vocabulary.filters")} {activeCategories.length > 0 && <span>{activeCategories.length}</span>}</button>
+            <button className={`btn-secondary filter-toggle ${filtersOpen ? "active" : ""}`} aria-expanded={filtersOpen} aria-controls={filtersOpen ? "vocabulary-filters" : undefined} onClick={() => showFilters(!filtersOpen)}><SlidersHorizontal size={16} />{t("vocabulary.filters")} {activeCategories.length > 0 && <span>{activeCategories.length}</span>}</button>
             <label className="dictionary-sort"><ArrowUpDown size={15} /><span>{t("vocabulary.sort")}</span><select value={sortMode} onChange={(event) => setSortMode(event.target.value as VocabularySortMode)} aria-label={t("vocabulary.sort")}><option value="relevance">{t("vocabulary.sortRelevance")}</option><option value="japanese">{t("vocabulary.sortJapanese")}</option><option value="difficulty">{t("vocabulary.sortDifficulty")}</option><option value="category">{t("vocabulary.sortCategory")}</option></select></label>
             <div className="density-switch" role="group" aria-label={t("vocabulary.viewMode")}>
               <button className={density === "cards" ? "active" : ""} onClick={() => setDensity("cards")} aria-label={t("vocabulary.cardsView")} aria-pressed={density === "cards"}><LayoutGrid size={16} /></button>
@@ -239,39 +293,10 @@ export const Vocabulary: React.FC = () => {
           </div>
         )}
 
-        {filtersOpen && <button className="dictionary-scrim" onClick={() => setFiltersOpen(false)} aria-label={t("common.close")} />}
-
         <div className={`dictionary-layout ${filtersOpen ? "filters-open" : ""}`}>
-          <aside className="dictionary-filters glass-panel">
-            <div className="dictionary-filter-heading"><div><span className="section-kicker">FILTER BY</span><h2>{t("vocabulary.categoriesTitle")}</h2></div><button className="btn-icon mobile-filter-close" onClick={() => setFiltersOpen(false)} aria-label={t("common.close")}><X size={16} /></button></div>
-            <button className={`dictionary-filter-btn ${activeCategories.length === 0 ? "active" : ""}`} onClick={() => setActiveCategories([])}><span>{t("vocabulary.allWords")}</span><strong>{totalEntries}</strong></button>
-            {CATEGORY_SECTIONS.map((section) => (
-              <div className="dictionary-category-section" key={section.id}>
-                <button
-                  className="dictionary-category-toggle"
-                  onClick={() => setOpenFilterSection((current) => current === section.id ? null : section.id)}
-                  aria-expanded={openFilterSection === section.id}
-                  aria-controls={`dictionary-filter-section-${section.id}`}
-                >
-                  <h3>{t(section.labelKey)}</h3>
-                  <ChevronDown size={15} aria-hidden="true" />
-                </button>
-                <div id={`dictionary-filter-section-${section.id}`} className="dictionary-category-options" hidden={openFilterSection !== section.id}>
-                  {DICTIONARY_CATEGORIES.filter((category) => category.section === section.id).map((category) => (
-                    <button key={category.id} className={`dictionary-filter-btn ${activeCategories.includes(category.id) ? "active" : ""}`} onClick={() => toggleCategory(category.id)} title={t(category.descriptionKey)}>
-                      <span>{t(category.labelKey)}</span><strong>{categoryCounts[category.id] ?? 0}</strong>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <button className={`dictionary-back-to-top ${showBackToTop ? "is-visible" : ""}`} onClick={scrollToTop} disabled={!showBackToTop} aria-label={t("vocabulary.backToTop")}>
-              <ArrowUp size={15} aria-hidden="true" />
-              <span>{t("vocabulary.backToTop")}</span>
-            </button>
-          </aside>
+          {filtersOpen && (mobileFilters ? <ModalDialog id="vocabulary-filters" className="dictionary-filters dictionary-filter-dialog glass-panel" label={t("vocabulary.filters")} initialFocus=".mobile-filter-close" onClose={() => showFilters(false)}>{filterPanel}</ModalDialog> : <aside id="vocabulary-filters" className="dictionary-filters glass-panel">{filterPanel}</aside>)}
 
-          <main className="dictionary-results-area">
+          <section className="dictionary-results-area" aria-label={t("vocabulary.resultsRegion")}>
             <div className="dictionary-results-head"><span>{searchState === "loading" ? t("vocabulary.loading") : t("vocabulary.showing", { count: visibleResults.length, total: totalResults })}</span>{(query || activeCategories.length > 0) && <span className="dictionary-active-filter"><Check size={13} />{t("vocabulary.filtered")}</span>}</div>
             {searchState === "loading" && visibleResults.length === 0 && <div className="dictionary-results dictionary-skeleton" aria-label={t("vocabulary.loading")} aria-busy="true">{Array.from({ length: 12 }, (_, index) => <div className="dictionary-skeleton-card" key={index} />)}</div>}
             {searchState === "error" && <div className="dictionary-empty glass-panel"><span>!</span><h2>{t("vocabulary.loadError")}</h2><p>{t("vocabulary.loadErrorHint")}</p></div>}
@@ -288,7 +313,7 @@ export const Vocabulary: React.FC = () => {
                 </>}
               </div>
             </>}
-          </main>
+          </section>
         </div>
       </div>
       <button
@@ -298,11 +323,9 @@ export const Vocabulary: React.FC = () => {
         onFocus={() => prefetchRoute("/vocabulary-quiz")}
         onPointerDown={() => prefetchRoute("/vocabulary-quiz")}
         disabled={!canStartQuiz}
-        title={canStartQuiz ? t("vocabulary.startQuiz") : t("vocabulary.quiz.minimumWords")}
-        aria-label={canStartQuiz ? t("vocabulary.startQuiz") : t("vocabulary.quiz.minimumWords")}
       >
         <Play size={17} fill="currentColor" aria-hidden="true" />
-        <span className="vocabulary-quiz-fab-label">{canStartQuiz ? t("vocabulary.startQuiz") : t("vocabulary.quiz.minimumWords")}</span>
+        <span className="vocabulary-quiz-fab-label">{canStartQuiz ? t("vocabulary.quizCurrentResults") : t("vocabulary.quiz.minimumWords")}</span>
         <strong>{quizEntryIds.length}</strong>
       </button>
     </AppShell>

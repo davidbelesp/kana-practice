@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { AppShell } from "./AppShell";
+import { QuizWorkspace } from "../quiz/QuizWorkspace";
 import { getRouteDefinition, type RouteSkeletonVariant } from "../../utils/routeRegistry";
 import "./RouteSkeleton.css";
 
@@ -23,6 +24,16 @@ export const RouteSkeleton = () => {
   const location = useLocation();
   const route = getRouteDefinition(location.pathname);
   const title = route ? t(route.titleKey, { defaultValue: t("common.loading") }) : t("common.loading");
+  if (route?.skeleton === "workspace" && route.backTo) {
+    return (
+      <QuizWorkspace title={title} phase="loading" backTo={route.backTo} backLabel={t("common.back")}>
+        <section className="quiz-state-panel" aria-busy="true">
+          <span className="quiz-spinner" aria-hidden="true" />
+          <h2 role="status">{t("common.loading")}</h2>
+        </section>
+      </QuizWorkspace>
+    );
+  }
   return (
     <AppShell title={title} backTo={route?.backTo}>
       <div className="route-skeleton" aria-busy="true" aria-label={t("loading.page", { title })}>

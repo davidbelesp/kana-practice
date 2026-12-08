@@ -105,3 +105,5 @@
     gap: 0.35rem;
   }
 }
+
+.row-checkbox { min-width: 24px; min-height: 24px; }

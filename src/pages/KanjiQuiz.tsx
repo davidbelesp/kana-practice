@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { QuizCard } from "../components/QuizCard";
 import { QuizWorkspace } from "../components/quiz/QuizWorkspace";
+import { QuizResults, QuizStatePanel } from "../components/quiz/QuizSurfaces";
 import { useQuizSession } from "../components/quiz/useQuizSession";
 import { kanjiLevels } from "../data/kanjiManifest";
 import type { KanjiChar } from "../data/kanjiTypes";
@@ -11,7 +12,6 @@ import { saveQuizHistory } from "../utils/statsManager";
 import { recordCompletedSession, recordItemResults } from "../utils/progressRepository";
 import { type QuizQuestion } from "../types/QuizTypes";
 import { useSettings } from "../contexts/SettingsContext";
-import "./Quiz.css";
 
 interface QuizState { selectedChars: string[]; }
 
@@ -21,10 +21,14 @@ export const KanjiQuiz = () => {
   const navigate = useNavigate();
   const state = location.state as QuizState | null;
   const { settings } = useSettings();
-  const selectedChars = state?.selectedChars ?? [];
+  const selectedChars = useMemo(() => state?.selectedChars ?? [], [state?.selectedChars]);
   const pendingStatsRef = useRef<Array<{ char: string; isCorrect: boolean }>>([]);
-  const sessionStartedAtRef = useRef(Date.now());
-  const sessionIdRef = useRef(`kanji-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const [initialSession] = useState(() => {
+    const startedAt = Date.now();
+    return { startedAt, id: `kanji-${startedAt}-${Math.random().toString(36).slice(2)}` };
+  });
+  const sessionStartedAtRef = useRef(initialSession.startedAt);
+  const sessionIdRef = useRef(initialSession.id);
   const [pool, setPool] = useState<KanjiChar[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [deck, setDeck] = useState<QuizQuestion[]>([]);
@@ -104,37 +108,60 @@ export const KanjiQuiz = () => {
 
   if (!state?.selectedChars?.length) return null;
 
-  const railContent = (
-    <>
-      <span className="quiz-rail-context-label">{t("quiz.selectedPool")}</span>
-      <strong className="quiz-rail-context-value">{selectedChars.length} {t("quiz.characters")}</strong>
-      <div className="quiz-rail-context-list">{neededLevels.map((level) => <span key={level.level}>{level.level}</span>)}</div>
-    </>
-  );
+  const workspace = {
+    title: t("kanji.title"),
+    backTo: "/kanji",
+    backLabel: t("quiz.quit"),
+    total,
+    questionIndex: session.questionIndex,
+    score: session.score,
+    attempts: session.attempts,
+    details: <>
+      <strong>{t("quiz.selectedPool")} · {selectedChars.length} {t("quiz.characters")}</strong>
+      <div className="quiz-detail-list">{neededLevels.map(({ level }) => <span key={level}>{level}</span>)}</div>
+    </>,
+  };
 
   if (loadState === "error") {
     return (
-      <QuizWorkspace title={t("kanji.title")} sourceLabel={t("kanji.quiz.kicker")} total={total} questionIndex={0} score={0} attempts={0} railContent={railContent} backTo="/kanji" backLabel={t("quiz.quit")}>
-        <section className="quiz-results-panel glass-panel"><span className="quiz-results-kicker">{t("kanji.loadError")}</span><p>{t("common.retry")}</p><button className="btn-primary" onClick={() => window.location.reload()}>{t("common.retry")}</button></section>
+      <QuizWorkspace {...workspace} phase="empty" backLabel={t("common.back")}>
+        <QuizStatePanel title={t("kanji.loadError")}>
+          <button type="button" className="btn-primary" onClick={() => window.location.reload()}>{t("common.retry")}</button>
+        </QuizStatePanel>
       </QuizWorkspace>
     );
   }
 
   if (session.phase === "results") {
     return (
-      <QuizWorkspace title={t("kanji.title")} sourceLabel={t("kanji.quiz.kicker")} sourceDetail={t("quiz.results.subtitle")} questionIndex={total} total={total} score={session.score} attempts={session.attempts} railContent={railContent} backTo="/kanji" backLabel={t("quiz.quit")}>
-        <section className="quiz-results-panel glass-panel"><span className="quiz-results-kicker">{t("quiz.results.title")}</span><div className="quiz-results-score">{session.score}<span>/ {session.attempts}</span></div><p>{t("quiz.results.accuracy")}: {session.attempts > 0 ? Math.round((session.score / session.attempts) * 100) : 0}%</p><div className="quiz-results-actions"><button className="btn-primary" onClick={() => navigate("/kanji")}>{t("kanji.backToKanji")}</button><button className="btn-secondary" onClick={() => navigate("/stats")}>{t("quiz.results.viewStats")}</button></div></section>
+      <QuizWorkspace {...workspace} phase="results" backLabel={t("common.back")}>
+        <QuizResults title={t("quiz.results.title")} score={session.score} total={session.attempts}>
+          <button type="button" className="btn-primary" onClick={() => navigate("/kanji")}>{t("kanji.backToKanji")}</button>
+          <button type="button" className="btn-secondary" onClick={() => navigate("/stats")}>{t("quiz.results.viewStats")}</button>
+        </QuizResults>
       </QuizWorkspace>
     );
   }
 
   if (loadState === "loading" || !currentQuestion) {
-    return <QuizWorkspace title={t("kanji.title")} sourceLabel={t("kanji.quiz.kicker")} total={total} questionIndex={0} score={0} attempts={0} railContent={railContent} backTo="/kanji" backLabel={t("quiz.quit")}><section className="quiz-loading-panel glass-panel"><div className="quiz-loading-orb" /><span>{t("kanji.loading")}</span></section></QuizWorkspace>;
+    return (
+      <QuizWorkspace {...workspace} phase="loading">
+        <QuizStatePanel title={t("kanji.loading")} loading />
+      </QuizWorkspace>
+    );
   }
 
   return (
-    <QuizWorkspace title={t("kanji.title")} sourceLabel={t("kanji.quiz.kicker")} sourceDetail={t("kanji.quiz.subtitle")} questionIndex={session.questionIndex} total={total} score={session.score} attempts={session.attempts} railContent={railContent} backTo="/kanji" backLabel={t("quiz.quit")}>
-      <QuizCard question={currentQuestion} userAnswer={userAnswer as string} isCorrect={session.feedback} onAnswer={setUserAnswer} onSubmit={handleSubmit} onOverride={handleOverride} />
-    </QuizWorkspace>
+    <QuizCard
+      workspace={{ ...workspace, phase: "playing" }}
+      question={currentQuestion}
+      userAnswer={userAnswer}
+      isCorrect={session.feedback}
+      onAnswer={setUserAnswer}
+      onSubmit={handleSubmit}
+      onOverride={handleOverride}
+      promptLabel={currentQuestion.type === "single-choice-romaji" ? t("vocabulary.quiz.chooseMeaning") : undefined}
+      longChoices
+    />
   );
 };

@@ -1,5 +1,6 @@
 export interface VocabularyQuizState {
   entryIds: string[];
+  search?: string;
   from: "/vocabulary";
 }
 

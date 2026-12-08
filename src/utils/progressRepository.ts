@@ -10,6 +10,8 @@ import type {
 } from "../types/Progress";
 import { grammarCompletionEntry, grammarCompletionKey, isGrammarPartCompleted } from "./grammarCompletion";
 
+import { getLearningOwner, learningKey, readLearningValue, removeLearningValue, writeLearningValue } from "./learningStorage";
+
 const STORAGE_KEY = "progress_snapshot_v1";
 const MIGRATION_KEY = "progress_snapshot_migrated_v1";
 const CHANGE_EVENT = "kana-progress-updated";
@@ -25,13 +27,14 @@ const EMPTY_SNAPSHOT = (): ProgressSnapshot => ({
 });
 
 let snapshotCache: ProgressSnapshot | null = null;
+let cacheOwner: string | null = null;
 
 const canUseStorage = () => typeof window !== "undefined" && !!window.localStorage;
 
-const readJson = <T,>(key: string, fallback: T): T => {
+const readJson = <T,>(key: string, fallback: T, owner = getLearningOwner()): T => {
   if (!canUseStorage()) return fallback;
   try {
-    const value = window.localStorage.getItem(key);
+    const value = readLearningValue(key, owner);
     return value ? (JSON.parse(value) as T) : fallback;
   } catch {
     return fallback;
@@ -40,7 +43,7 @@ const readJson = <T,>(key: string, fallback: T): T => {
 
 const emitChange = () => {
   if (typeof window !== "undefined") {
-    window.localStorage.setItem(PENDING_SYNC_KEY, "1");
+    writeLearningValue(PENDING_SYNC_KEY, "1");
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }
 };
@@ -53,12 +56,12 @@ const masteryScore = (correct: number, incorrect: number, streak: number) => {
   return Math.min(100, Math.round((correct / attempts) * 70 + Math.min(streak / 20, 1) * 30));
 };
 
-const migrateLegacy = (): ProgressSnapshot => {
+const migrateLegacy = (owner = getLearningOwner()): ProgressSnapshot => {
   const next = EMPTY_SNAPSHOT();
-  const legacyKana = readJson<Record<string, { char: string; correct: number; incorrect: number; streak: number; lastPlayed?: number }>>("kana_stats", {});
-  const mastered = readJson<Record<string, boolean>>("kanas_mastered", {});
-  const history = readJson<Array<{ timestamp: number; correct: number; wrong: number; total: number }>>("quiz_history", []);
-  const numbers = readJson<Record<string, { correct: number; incorrect: number }>>("number_stats", {});
+  const legacyKana = readJson<Record<string, { char: string; correct: number; incorrect: number; streak: number; lastPlayed?: number }>>("kana_stats", {}, owner);
+  const mastered = readJson<Record<string, boolean>>("kanas_mastered", {}, owner);
+  const history = readJson<Array<{ timestamp: number; correct: number; wrong: number; total: number }>>("quiz_history", [], owner);
+  const numbers = readJson<Record<string, { correct: number; incorrect: number }>>("number_stats", {}, owner);
 
   Object.values(legacyKana).forEach((stat) => {
     const correct = stat.correct ?? 0;
@@ -111,7 +114,9 @@ const migrateLegacy = (): ProgressSnapshot => {
 };
 
 const readSnapshot = (): ProgressSnapshot => {
-  if (snapshotCache) return snapshotCache;
+  const owner = getLearningOwner();
+  if (snapshotCache && cacheOwner === owner) return snapshotCache;
+  cacheOwner = owner;
   const stored = readJson<ProgressSnapshot | null>(STORAGE_KEY, null);
   if (stored?.version === 1 && stored.items && stored.sessions) {
     snapshotCache = { ...stored, grammarCompletions: stored.grammarCompletions ?? {} };
@@ -121,24 +126,32 @@ const readSnapshot = (): ProgressSnapshot => {
   const migrated = migrateLegacy();
   snapshotCache = migrated;
   if (canUseStorage()) {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
-    window.localStorage.setItem(MIGRATION_KEY, "1");
+    writeLearningValue(STORAGE_KEY, JSON.stringify(migrated));
+    writeLearningValue(MIGRATION_KEY, "1");
   }
   return migrated;
 };
 
 const writeSnapshot = (snapshot: ProgressSnapshot) => {
   snapshotCache = { ...snapshot, updatedAt: Date.now() };
-  if (canUseStorage()) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshotCache));
+  if (canUseStorage()) writeLearningValue(STORAGE_KEY, JSON.stringify(snapshotCache));
   emitChange();
 };
 
 export const getProgressSnapshot = (): ProgressSnapshot => readSnapshot();
 
+export const getGuestProgressSnapshot = (): ProgressSnapshot => {
+  const stored = readJson<ProgressSnapshot | null>(STORAGE_KEY, null, null);
+  return stored?.version === 1 && stored.items && stored.sessions
+    ? { ...stored, grammarCompletions: stored.grammarCompletions ?? {} }
+    : migrateLegacy(null);
+};
+
 export const replaceProgressSnapshot = (snapshot: ProgressSnapshot, options?: { emitChange?: boolean }) => {
   const next: ProgressSnapshot = { ...snapshot, version: 1, updatedAt: Date.now(), grammarCompletions: snapshot.grammarCompletions ?? {} };
   snapshotCache = next;
-  if (canUseStorage()) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  cacheOwner = getLearningOwner();
+  if (canUseStorage()) writeLearningValue(STORAGE_KEY, JSON.stringify(next));
   if (options?.emitChange !== false) emitChange();
 };
 
@@ -147,7 +160,7 @@ export const notifyProgressSnapshotChanged = () => {
 };
 
 export const clearPendingProgressSync = () => {
-  if (canUseStorage()) window.localStorage.removeItem(PENDING_SYNC_KEY);
+  if (canUseStorage()) removeLearningValue(PENDING_SYNC_KEY);
 };
 
 export const useProgressSnapshot = () => useSyncExternalStore(
@@ -155,11 +168,16 @@ export const useProgressSnapshot = () => useSyncExternalStore(
     if (typeof window === "undefined") return () => undefined;
     window.addEventListener(CHANGE_EVENT, onStoreChange);
     window.addEventListener(SNAPSHOT_CHANGE_EVENT, onStoreChange);
-    window.addEventListener("storage", onStoreChange);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== learningKey(STORAGE_KEY)) return;
+      snapshotCache = null;
+      onStoreChange();
+    };
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener(CHANGE_EVENT, onStoreChange);
       window.removeEventListener(SNAPSHOT_CHANGE_EVENT, onStoreChange);
-      window.removeEventListener("storage", onStoreChange);
+      window.removeEventListener("storage", handleStorage);
     };
   },
   getProgressSnapshot,
@@ -266,8 +284,7 @@ export const recordGrammarPartCompletion = (trackId: string, lessonId: string, p
 
 const domainLabel = (domain: LearningDomain) => domain;
 
-export const getTrainingRecommendations = (now = Date.now()): TrainingRecommendation[] => {
-  const snapshot = getProgressSnapshot();
+export const getTrainingRecommendations = (now = Date.now(), snapshot = getProgressSnapshot()): TrainingRecommendation[] => {
   const activeDomains: Array<{ domain: LearningDomain; actionPath: string; titleKey: string; descriptionKey: string; available: boolean }> = [
     { domain: "kana", actionPath: "/practice?mode=weakest", titleKey: "recommendations.kanaTitle", descriptionKey: "recommendations.kanaDescription", available: true },
     { domain: "kanji", actionPath: "/kanji", titleKey: "recommendations.kanjiTitle", descriptionKey: "recommendations.kanjiDescription", available: true },
@@ -307,10 +324,10 @@ export const exportProgress = (): ProgressExport => ({
 
 export const clearLocalProgress = () => {
   if (!canUseStorage()) return;
-  [STORAGE_KEY, MIGRATION_KEY, PENDING_SYNC_KEY, "kana_stats", "kanas_mastered", "quiz_history", "number_stats"].forEach((key) => window.localStorage.removeItem(key));
+  [STORAGE_KEY, MIGRATION_KEY, PENDING_SYNC_KEY, "kana_stats", "kanas_mastered", "quiz_history", "number_stats"].forEach((key) => removeLearningValue(key));
   snapshotCache = EMPTY_SNAPSHOT();
   emitChange();
-  window.localStorage.removeItem(PENDING_SYNC_KEY);
+  removeLearningValue(PENDING_SYNC_KEY);
 };
 
 export const getDomainItems = (domain: LearningDomain) => Object.values(getProgressSnapshot().items).filter((item) => item.domain === domain);

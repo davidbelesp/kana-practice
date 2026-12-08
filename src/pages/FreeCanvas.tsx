@@ -28,6 +28,7 @@ export const FreeCanvas = () => {
   return (
     <AppShell title={t("canvas.title")}>
       <div className="free-canvas-container">
+        <h1 className="studio-sr-only">{t("canvas.title")}</h1>
 
         <div className="canvas-area">
           <KanaCanvas

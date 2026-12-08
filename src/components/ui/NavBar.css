@@ -1,2 +1,0 @@
-/* Compatibility entry point for consumers that still import NavBar.css. */
-@import "./AppShell.css";

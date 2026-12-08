@@ -1,83 +1,139 @@
-import type { ReactNode } from "react";
-import { ArrowLeft, CheckCircle2, CircleAlert, Gauge, Target } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { AppShell } from "../ui/AppShell";
+import { PrefetchLink } from "../ui/PrefetchLink";
 import { QuizFontScope } from "./QuizFontScope";
 import "./QuizWorkspace.css";
 
-interface QuizWorkspaceProps {
+export interface QuizWorkspaceSession {
   title: string;
-  sourceLabel: string;
-  sourceDetail?: string;
-  questionIndex: number;
-  fontQuestionKey?: number;
-  total: number;
-  score: number;
-  attempts: number;
-  remaining?: number;
-  children: ReactNode;
-  railContent?: ReactNode;
-  headerAction?: ReactNode;
   backTo: string;
   backLabel: string;
-  className?: string;
+  phase: "playing" | "loading" | "empty" | "results";
+  questionIndex?: number;
+  total?: number;
+  score?: number;
+  attempts?: number;
+  details?: ReactNode;
+}
+
+interface QuizWorkspaceProps extends QuizWorkspaceSession {
+  children: ReactNode;
+  actions?: ReactNode;
+  advanceReady?: boolean;
+  fitKeyboard?: boolean;
 }
 
 export const QuizWorkspace = ({
-  title,
-  sourceLabel,
-  sourceDetail,
-  questionIndex,
-  fontQuestionKey = questionIndex,
-  total,
-  score,
-  attempts,
-  remaining = Math.max(total - attempts, 0),
-  children,
-  railContent,
-  headerAction,
-  backTo,
-  backLabel,
-  className = "",
+  title, backTo, backLabel, phase, questionIndex = 0, total, score = 0, attempts = 0,
+  details, children, actions, advanceReady = false, fitKeyboard = false,
 }: QuizWorkspaceProps) => {
   const { t } = useTranslation();
-  const progress = total > 0 ? Math.min((questionIndex / total) * 100, 100) : 0;
-  const accuracy = attempts > 0 ? Math.round((score / attempts) * 100) : 0;
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const accuracy = attempts ? Math.round((score / attempts) * 100) : 0;
+  const showFiniteProgress = Boolean(total && (phase === "playing" || phase === "results"));
+
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || phase === "loading") return;
+
+    scroller.scrollTop = 0;
+    if (getComputedStyle(scroller).overflowY === "visible") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+    scroller.querySelector<HTMLElement>("[data-quiz-heading]")?.focus({ preventScroll: true });
+  }, [phase, questionIndex]);
+
+  useLayoutEffect(() => {
+    if (!advanceReady) return;
+    const button = actionsRef.current?.querySelector<HTMLButtonElement>("[data-quiz-advance]");
+    button?.focus({ preventScroll: true });
+    if (button && button.getBoundingClientRect().bottom > window.innerHeight && scrollRef.current && getComputedStyle(scrollRef.current).overflowY === "visible") {
+      button.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [advanceReady]);
+
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    const viewport = window.visualViewport;
+    if (!fitKeyboard || !workspace || !viewport) return;
+
+    const updateHeight = () => {
+      const field = document.activeElement;
+      const keyboardOpen = field instanceof HTMLInputElement && field.hasAttribute("data-quiz-keyboard")
+        && workspace.contains(field) && viewport.scale === 1 && window.innerHeight - viewport.height > 100;
+      if (keyboardOpen) {
+        workspace.style.setProperty("--quiz-keyboard-height", `${Math.floor(viewport.height)}px`);
+        const scroller = scrollRef.current;
+        if (scroller && field.getBoundingClientRect().bottom > scroller.getBoundingClientRect().bottom) {
+          field.scrollIntoView({ block: "nearest", behavior: "instant" });
+        }
+      } else {
+        workspace.style.removeProperty("--quiz-keyboard-height");
+      }
+    };
+    const resetHeight = () => workspace.style.removeProperty("--quiz-keyboard-height");
+
+    viewport.addEventListener("resize", updateHeight);
+    workspace.addEventListener("focusin", updateHeight);
+    workspace.addEventListener("focusout", resetHeight);
+    return () => {
+      viewport.removeEventListener("resize", updateHeight);
+      workspace.removeEventListener("focusin", updateHeight);
+      workspace.removeEventListener("focusout", resetHeight);
+      resetHeight();
+    };
+  }, [fitKeyboard]);
 
   return (
-    <AppShell title={title} backTo={backTo} backLabel={backLabel} className={`quiz-studio-shell ${className}`}>
-      <div className="quiz-workspace-page">
-        <header className="quiz-workspace-header">
-          <div>
-            <span className="quiz-workspace-kicker">{sourceLabel}</span>
-            <h1>{title}</h1>
-            {sourceDetail && <p>{sourceDetail}</p>}
-          </div>
-          <div className="quiz-workspace-header-actions">{headerAction}</div>
-        </header>
-
-        <div className="quiz-workspace-layout">
-          <QuizFontScope key={fontQuestionKey}>{children}</QuizFontScope>
-          <aside className="quiz-session-rail" aria-label={t("quiz.sessionSummary")}>
-            <div className="quiz-rail-progress glass-panel">
-              <div className="quiz-rail-eyebrow"><span>{t("quiz.sessionProgress")}</span><strong>{Math.min(questionIndex + 1, total)} / {total}</strong></div>
-              <div className="quiz-rail-track" aria-hidden="true"><span style={{ width: `${progress}%` }} /></div>
-              <div className="quiz-rail-meta"><span>{t("quiz.remaining", { count: remaining })}</span><span>{accuracy}% {t("quiz.accuracy")}</span></div>
+    <div ref={workspaceRef} className="quiz-workspace">
+      <a className="studio-skip-link" href="#quiz-main">{t("common.skipToMain")}</a>
+      <header className="quiz-workspace-header">
+        <div className="quiz-toolbar">
+          <PrefetchLink to={backTo} className="quiz-exit" aria-label={backLabel} title={backLabel}>
+            <ArrowLeft size={20} aria-hidden="true" />
+          </PrefetchLink>
+          <h1>{title}</h1>
+          {showFiniteProgress && total ? (
+            <span className="quiz-counter">
+              <span className="quiz-sr-only">{t(phase === "results" ? "quiz.completedQuestions" : "quiz.questionProgress", { current: Math.min(questionIndex + 1, total), total })}</span>
+              <span aria-hidden="true">{Math.min(questionIndex + 1, total)} <span>/ {total}</span></span>
+            </span>
+          ) : phase === "playing" && (
+            <div className="quiz-counter quiz-counter-open">
+              <span>{t("quiz.round", { count: questionIndex + 1 })}</span>
+              <span>{t("quiz.scoreCount", { count: score })}</span>
             </div>
-
-            <div className="quiz-rail-stats">
-              <div className="quiz-rail-stat glass-panel"><CheckCircle2 size={16} /><span>{t("quiz.results.score")}</span><strong>{score}</strong></div>
-              <div className="quiz-rail-stat glass-panel"><Target size={16} /><span>{t("quiz.attempts")}</span><strong>{attempts}</strong></div>
-              <div className="quiz-rail-stat glass-panel"><Gauge size={16} /><span>{t("quiz.accuracy")}</span><strong>{accuracy}%</strong></div>
-            </div>
-
-            {railContent && <div className="quiz-rail-context glass-panel">{railContent}</div>}
-
-            <div className="quiz-rail-tip"><CircleAlert size={15} /><span>{t("quiz.sessionTip")}</span></div>
-            <a className="quiz-rail-exit" href={backTo}><ArrowLeft size={15} />{backLabel}</a>
-          </aside>
+          )}
         </div>
-      </div>
-    </AppShell>
+        {showFiniteProgress && total && (
+          <progress className="quiz-progress" value={Math.min(attempts, total)} max={total} aria-label={t("quiz.sessionProgress")} />
+        )}
+      </header>
+
+      <main id="quiz-main" className="quiz-workspace-main" tabIndex={-1}>
+        <div className="quiz-scroll" ref={scrollRef} tabIndex={0} role="region" aria-label={t("quiz.content")}>
+          <div className={`quiz-content${phase === "playing" ? "" : " quiz-content-state"}`}>
+            {phase === "playing" ? <QuizFontScope key={questionIndex}>{children}</QuizFontScope> : children}
+            {phase === "playing" && (
+              <details className="quiz-details">
+                <summary>{t("quiz.details")}<ChevronDown size={16} aria-hidden="true" /></summary>
+                <div className="quiz-details-content">
+                  <dl>
+                    <div><dt>{t("quiz.results.score")}</dt><dd>{score}</dd></div>
+                    <div><dt>{t("quiz.attempts")}</dt><dd>{attempts}</dd></div>
+                    <div><dt>{t("quiz.results.accuracy")}</dt><dd>{accuracy}%</dd></div>
+                  </dl>
+                  {details}
+                </div>
+              </details>
+            )}
+          </div>
+        </div>
+        {actions != null && <div className="quiz-action-bar" ref={actionsRef}><div className="quiz-action-inner">{actions}</div></div>}
+      </main>
+    </div>
   );
 };

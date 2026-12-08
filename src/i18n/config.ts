@@ -21,12 +21,15 @@ i18n
         kanji_meanings: esKanji
       }
     },
+    supportedLngs: ['en', 'es'],
+    load: 'languageOnly',
     fallbackLng: 'en',
     interpolation: {
       escapeValue: false
     },
     detection: {
-      order: ['localStorage', 'navigator'],
+      order: ['querystring', 'localStorage', 'navigator'],
+      lookupQuerystring: 'lang',
       caches: ['localStorage']
     }
   });

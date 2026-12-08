@@ -47,7 +47,7 @@ export const HiraganaTable = ({
 
     return (
       <div className="kana-section">
-        {title && <h3 className="section-title">{title}</h3>}
+        {title && <h2 className="section-title">{title}</h2>}
         <div className="hiragana-rows">
           {rows.map((row, rowIndex) => {
             // Determine row selection state
@@ -64,6 +64,7 @@ export const HiraganaTable = ({
                 <div className="row-selector">
                   <input
                     type="checkbox"
+                    aria-label={t("practice.selectRow", { readings: row.filter((kana) => !kana.isEmpty).map((kana) => kana.romaji).join(", ") })}
                     checked={allSelected}
                     ref={(input) => {
                       if (input) {

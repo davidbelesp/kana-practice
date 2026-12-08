@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { GrammarCompletion, LearningSession, ProgressItem } from "../types/Progress";
-import { getProgressSnapshot, replaceProgressSnapshot, clearPendingProgressSync, exportProgress, clearLocalProgress, notifyProgressSnapshotChanged } from "../utils/progressRepository";
+import { getGuestProgressSnapshot, getProgressSnapshot, replaceProgressSnapshot, clearPendingProgressSync, exportProgress, clearLocalProgress, notifyProgressSnapshotChanged } from "../utils/progressRepository";
 import { mergeProgressSnapshots } from "../utils/progressSync";
 import { isSupabaseConfigured, supabase } from "../services/supabaseClient";
+import { getLearningOwner, readLearningValue, removeLearningValue, setLearningOwner, writeLearningValue } from "../utils/learningStorage";
 import { usefulLinksRepository } from "../services/usefulLinksService";
 
 export type SyncStatus = "offline" | "idle" | "syncing" | "synced" | "error";
@@ -16,10 +17,11 @@ interface AccountContextValue {
   syncStatus: SyncStatus;
   lastSyncedAt?: number;
   error?: string;
-  createAccount: (input: { username: string; recoveryEmail: string; password: string; inviteKey: string }) => Promise<{ error?: string }>;
+  createAccount: (input: { username: string; recoveryEmail: string; password: string }) => Promise<{ error?: string }>;
   login: (username: string, password: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
   syncNow: () => Promise<void>;
+  importGuestProgress: () => void;
   exportAccountData: () => Promise<void>;
   deleteCloudAccount: () => Promise<{ error?: string }>;
 }
@@ -106,36 +108,65 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
   const [lastSyncedAt, setLastSyncedAt] = useState<number>();
   const [error, setError] = useState<string>();
 
-  const loadUsername = useCallback(async (nextUser: User | null) => {
-    if (!supabase || !nextUser) { setUsername(null); return; }
-    const { data } = await supabase.from("profiles").select("username").eq("user_id", nextUser.id).maybeSingle();
-    setUsername(typeof data?.username === "string" ? data.username : null);
+  const activeSync = useRef<AbortController | null>(null);
+  const activateUser = useCallback((nextUser: User | null) => {
+    const nextOwner = nextUser?.id ?? null;
+    if (getLearningOwner() !== nextOwner) {
+      activeSync.current?.abort();
+      activeSync.current = null;
+      setLearningOwner(nextOwner);
+      setUsername(null);
+      setError(undefined);
+      setLastSyncedAt(undefined);
+      setSyncStatus(isSupabaseConfigured ? "idle" : "offline");
+    }
+    setUser(nextUser);
+    setAuthReady(true);
   }, []);
 
   useEffect(() => {
-    if (!supabase) return undefined;
+    if (!supabase) return;
     let active = true;
     let receivedAuthEvent = false;
-    // Restore the local session for cached offline pages; the server validates every mutation.
-    supabase.auth.getSession().then(({ data }) => { if (active && !receivedAuthEvent) { const restoredUser = data.session?.user ?? null; setUser(restoredUser); setAuthReady(true); void loadUsername(restoredUser); } }).catch(() => { if (active) setAuthReady(true); });
+    supabase.auth.getSession().then(({ data }) => {
+      if (active && !receivedAuthEvent) activateUser(data.session?.user ?? null);
+    }).catch(() => {
+      if (active && !receivedAuthEvent) activateUser(null);
+    });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       receivedAuthEvent = true;
-      const nextUser = session?.user ?? null;
-      setUser(nextUser);
-      setAuthReady(true);
-      void loadUsername(nextUser);
+      if (active) activateUser(session?.user ?? null);
     });
-    return () => { active = false; listener.subscription.unsubscribe(); };
-  }, [loadUsername]);
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+      activeSync.current?.abort();
+      activeSync.current = null;
+    };
+  }, [activateUser]);
 
-  const createAccount = useCallback(async ({ username: requestedUsername, recoveryEmail, password, inviteKey }: { username: string; recoveryEmail: string; password: string; inviteKey: string }) => {
+  const authenticatedId = user?.id;
+  useEffect(() => {
+    if (!supabase || !authenticatedId) return;
+    const controller = new AbortController();
+    void supabase.from("profiles").select("username").eq("user_id", authenticatedId)
+      .abortSignal(controller.signal).maybeSingle().then(({ data }) => {
+        if (!controller.signal.aborted && getLearningOwner() === authenticatedId) {
+          setUsername(typeof data?.username === "string" ? data.username : null);
+        }
+      });
+    return () => controller.abort();
+  }, [authenticatedId]);
+
+  const createAccount = useCallback<AccountContextValue["createAccount"]>(async ({ username: requestedUsername, recoveryEmail, password }) => {
     if (!supabase) return { error: "auth.errors.notConfigured" };
     setError(undefined);
     const normalizedUsername = requestedUsername.trim().toLowerCase();
     if (!/^[a-z0-9_-]{3,24}$/.test(normalizedUsername)) return { error: "auth.errors.invalidUsername" };
     if (password.length < 8) return { error: "auth.errors.passwordLength" };
-    if (!recoveryEmail.trim() || !inviteKey.trim()) return { error: "auth.errors.required" };
-    const { error: functionError } = await supabase.functions.invoke("create-account", { body: { username: normalizedUsername, recoveryEmail: recoveryEmail.trim(), password, inviteKey: inviteKey.trim() } });
+    const email = recoveryEmail.trim();
+    if (!email) return { error: "auth.errors.required" };
+    const { error: functionError } = await supabase.functions.invoke("create-account", { body: { username: normalizedUsername, recoveryEmail: email, password } });
     if (functionError) {
       let serverCode = "";
       const response = (functionError as { context?: unknown }).context;
@@ -146,71 +177,140 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
         } catch { /* Keep the generic message when the response is not JSON. */ }
       }
       if (serverCode === "username_taken") return { error: "auth.errors.usernameTaken" };
-      if (serverCode === "invite_invalid_or_used") return { error: "auth.errors.invalidKey" };
+      if (serverCode === "signup_rate_limited") return { error: "auth.errors.signupRateLimited" };
       if (serverCode === "database_not_ready") return { error: "auth.errors.databaseNotReady" };
       return { error: "auth.errors.createFailed" };
     }
-    const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: recoveryEmail.trim(), password });
+    const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
     if (signInError || !data.user) return { error: "auth.errors.signInAfterCreate" };
-    setUser(data.user);
-    await loadUsername(data.user);
+    activateUser(data.user);
     return {};
-  }, [loadUsername]);
+  }, [activateUser]);
 
   const login = useCallback(async (requestedUsername: string, password: string) => {
     if (!supabase) return { error: "auth.errors.notConfigured" };
+    const username = requestedUsername.trim().toLowerCase();
+    if (!/^[a-z0-9_-]{3,24}$/.test(username) || !password) return { error: "auth.errors.invalidLogin" };
     setError(undefined);
-    const normalizedUsername = requestedUsername.trim().toLowerCase();
-    if (!normalizedUsername || !password) return { error: "auth.errors.invalidLogin" };
-    const { data: email, error: lookupError } = await supabase.rpc("resolve_username_email", { p_username: normalizedUsername });
-    if (lookupError || typeof email !== "string" || !email) return { error: "auth.errors.invalidLogin" };
-    const { data: sessionData, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-    if (signInError || !sessionData.user) return { error: "auth.errors.invalidLogin" };
-    setUser(sessionData.user);
-    await loadUsername(sessionData.user);
+    const { data, error: loginError } = await supabase.functions.invoke<{
+      access_token?: string; refresh_token?: string;
+    }>("sign-in", { body: { username, password } });
+    if (loginError || typeof data?.access_token !== "string" || typeof data.refresh_token !== "string") {
+      return { error: "auth.errors.invalidLogin" };
+    }
+    const { data: session, error: sessionError } = await supabase.auth.setSession({
+      access_token: data.access_token, refresh_token: data.refresh_token,
+    });
+    if (sessionError || !session.user) return { error: "auth.errors.invalidLogin" };
+    activateUser(session.user);
     return {};
-  }, [loadUsername]);
+  }, [activateUser]);
 
-  const signOut = useCallback(async () => { if (supabase) await supabase.auth.signOut(); setUser(null); setUsername(null); setSyncStatus(isSupabaseConfigured ? "idle" : "offline"); }, []);
+  const signOut = useCallback(async () => {
+    const result = await supabase?.auth.signOut({ scope: "local" });
+    if (result?.error) { setError(result.error.message); return; }
+    activateUser(null);
+  }, [activateUser]);
 
+  const userId = user?.id ?? null;
   const syncNow = useCallback(async () => {
-    if (!supabase || !user) return;
-    // Link failures are reported by the links store and never block learning progress.
-    void usefulLinksRepository.refresh(user.id).catch(() => undefined);
+    if (!supabase || userId === null || getLearningOwner() !== userId || activeSync.current) return;
+    const client = supabase;
+    const controller = new AbortController();
+    const isCurrent = () => !controller.signal.aborted && getLearningOwner() === userId;
+    activeSync.current = controller;
     setSyncStatus("syncing");
     setError(undefined);
-    const local = getProgressSnapshot();
-    const [itemsResponse, sessionsResponse, grammarCompletionsResponse, settingsResponse] = await Promise.all([
-      supabase.from("progress_items").select("*").eq("user_id", user.id),
-      supabase.from("learning_sessions").select("*").eq("user_id", user.id),
-      supabase.from("grammar_completions").select("*").eq("user_id", user.id),
-      supabase.from("user_settings").select("settings").eq("user_id", user.id).maybeSingle(),
-    ]);
-    if (itemsResponse.error || sessionsResponse.error || grammarCompletionsResponse.error || settingsResponse.error) { setSyncStatus("error"); setError(itemsResponse.error?.message ?? sessionsResponse.error?.message ?? grammarCompletionsResponse.error?.message ?? settingsResponse.error?.message); return; }
-    const merged = mergeProgressSnapshots(local, (itemsResponse.data ?? []).map((row) => fromItemRow(row as Record<string, unknown>)), (sessionsResponse.data ?? []).map((row) => fromSessionRow(row as Record<string, unknown>)), (grammarCompletionsResponse.data ?? []).map((row) => fromGrammarCompletionRow(row as Record<string, unknown>)));
-    const itemRows = Object.values(merged.items).map((item) => toItemRow(user.id, item));
-    const sessionRows = Object.values(merged.sessions).map((session) => toSessionRow(user.id, session));
-    const grammarCompletionRows = Object.values(merged.grammarCompletions).map((completion) => toGrammarCompletionRow(user.id, completion));
-    const localSettings = window.localStorage.getItem("app_settings");
-    const settingsPayload = localSettings ? JSON.parse(localSettings) as Record<string, unknown> : (settingsResponse.data?.settings as Record<string, unknown> | undefined) ?? {};
-    if (!localSettings && settingsResponse.data?.settings) window.localStorage.setItem("app_settings", JSON.stringify(settingsResponse.data.settings));
-    const [itemUpsert, sessionUpsert, grammarCompletionUpsert, settingsUpsert] = await Promise.all([supabase.from("progress_items").upsert(itemRows, { onConflict: "user_id,domain,item_id" }), supabase.from("learning_sessions").upsert(sessionRows, { onConflict: "id" }), supabase.from("grammar_completions").upsert(grammarCompletionRows, { onConflict: "user_id,track_id,lesson_id,part_id" }), supabase.from("user_settings").upsert({ user_id: user.id, settings: settingsPayload, updated_at: new Date().toISOString() }, { onConflict: "user_id" })]);
-    if (itemUpsert.error || sessionUpsert.error || grammarCompletionUpsert.error || settingsUpsert.error) { setSyncStatus("error"); setError(itemUpsert.error?.message ?? sessionUpsert.error?.message ?? grammarCompletionUpsert.error?.message ?? settingsUpsert.error?.message); return; }
-    replaceProgressSnapshot(merged, { emitChange: false });
-    clearPendingProgressSync();
-    notifyProgressSnapshotChanged();
-    setLastSyncedAt(Date.now());
-    setSyncStatus("synced");
-  }, [user]);
+    void usefulLinksRepository.refresh(userId).catch(() => undefined);
 
-  useEffect(() => { if (user) void syncNow(); }, [syncNow, user]);
+    try {
+      const [items, sessions, grammar, settings] = await Promise.all([
+        client.from("progress_items").select("*").eq("user_id", userId).abortSignal(controller.signal),
+        client.from("learning_sessions").select("*").eq("user_id", userId).abortSignal(controller.signal),
+        client.from("grammar_completions").select("*").eq("user_id", userId).abortSignal(controller.signal),
+        client.from("user_settings").select("settings").eq("user_id", userId).abortSignal(controller.signal).maybeSingle(),
+      ]);
+      if (!isCurrent()) return;
+      const readError = items.error ?? sessions.error ?? grammar.error ?? settings.error;
+      if (readError) throw readError;
+
+      // Apply remote progress before uploading. Local answers recorded during an
+      // upload then build on this snapshot, and the response never replaces them.
+      const merged = mergeProgressSnapshots(
+        getProgressSnapshot(),
+        (items.data ?? []).map(fromItemRow),
+        (sessions.data ?? []).map(fromSessionRow),
+        (grammar.data ?? []).map(fromGrammarCompletionRow),
+      );
+      replaceProgressSnapshot(merged, { emitChange: false });
+      notifyProgressSnapshotChanged();
+
+      const localSettings = readLearningValue("app_settings");
+      if (localSettings === null && settings.data?.settings) {
+        writeLearningValue("app_settings", JSON.stringify(settings.data.settings));
+        window.dispatchEvent(new Event("kana-settings-restored"));
+      }
+
+      let changed: boolean;
+      do {
+        const uploaded = getProgressSnapshot();
+        const uploadedSettings = readLearningValue("app_settings");
+        const itemsToSave = Object.values(uploaded.items).map((item) => toItemRow(userId, item));
+        const sessionsToSave = Object.values(uploaded.sessions).map((session) => toSessionRow(userId, session));
+        const completionsToSave = Object.values(uploaded.grammarCompletions).map((completion) => toGrammarCompletionRow(userId, completion));
+        let settingsPayload: unknown;
+        try { settingsPayload = uploadedSettings ? JSON.parse(uploadedSettings) : undefined; } catch { /* use the remote settings until the user next saves preferences */ }
+
+        const responses = await Promise.all([
+          itemsToSave.length ? client.from("progress_items").upsert(itemsToSave, { onConflict: "user_id,domain,item_id" }).abortSignal(controller.signal) : null,
+          sessionsToSave.length ? client.from("learning_sessions").upsert(sessionsToSave, { onConflict: "id" }).abortSignal(controller.signal) : null,
+          completionsToSave.length ? client.from("grammar_completions").upsert(completionsToSave, { onConflict: "user_id,track_id,lesson_id,part_id" }).abortSignal(controller.signal) : null,
+          settingsPayload && typeof settingsPayload === "object" && !Array.isArray(settingsPayload)
+            ? client.from("user_settings").upsert({ user_id: userId, settings: settingsPayload, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).abortSignal(controller.signal)
+            : null,
+        ]);
+        if (!isCurrent()) return;
+        const writeError = responses.find((response) => response?.error)?.error;
+        if (writeError) throw writeError;
+        changed = getProgressSnapshot() !== uploaded || readLearningValue("app_settings") !== uploadedSettings;
+      } while (changed && isCurrent());
+      if (!isCurrent()) return;
+      clearPendingProgressSync();
+      setLastSyncedAt(Date.now());
+      setSyncStatus("synced");
+    } catch (failure) {
+      if (!isCurrent()) return;
+      setSyncStatus("error");
+      setError(failure && typeof failure === "object" && "message" in failure ? String(failure.message) : undefined);
+    } finally {
+      if (activeSync.current === controller) activeSync.current = null;
+    }
+  }, [userId]);
+
+  const importGuestProgress = useCallback(() => {
+    if (!userId || getLearningOwner() !== userId) return;
+    const guest = getGuestProgressSnapshot();
+    // Learning session IDs are globally unique in the existing cloud schema.
+    const sessions = Object.values(guest.sessions).map((session) => ({
+      ...session, id: `guest:${userId}:${session.id}`,
+    }));
+    replaceProgressSnapshot(mergeProgressSnapshots(
+      getProgressSnapshot(), Object.values(guest.items), sessions, Object.values(guest.grammarCompletions),
+    ));
+  }, [userId]);
+
   useEffect(() => {
-    const handleOnline = () => { if (user) void syncNow(); };
+    if (!userId) return;
+    const timer = window.setTimeout(() => { void syncNow(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [syncNow, userId]);
+  useEffect(() => {
+    const handleOnline = () => { if (userId) void syncNow(); };
     window.addEventListener("online", handleOnline);
     return () => window.removeEventListener("online", handleOnline);
-  }, [syncNow, user]);
+  }, [syncNow, userId]);
   useEffect(() => {
-    if (!user) return undefined;
+    if (!userId) return undefined;
     let timer: number | undefined;
     const scheduleSync = () => {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
@@ -224,13 +324,16 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
       window.removeEventListener("kana-progress-updated", scheduleSync);
       window.removeEventListener("focus", scheduleSync);
     };
-  }, [syncNow, user]);
+  }, [syncNow, userId]);
 
   const exportAccountData = useCallback(async () => {
+    const owner = user?.id ?? null;
+    const progress = exportProgress();
     let usefulLinksFromCache = false;
     if (user) await usefulLinksRepository.refresh(user.id).catch(() => { usefulLinksFromCache = true; });
-    const usefulLinks = usefulLinksRepository.getSnapshot(user?.id ?? null).links;
-    const blob = new Blob([JSON.stringify({ ...exportProgress(), usefulLinks, usefulLinksFromCache }, null, 2)], { type: "application/json" });
+    if (getLearningOwner() !== owner) return;
+    const usefulLinks = usefulLinksRepository.getSnapshot(owner).links;
+    const blob = new Blob([JSON.stringify({ ...progress, usefulLinks, usefulLinksFromCache }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = `kana-progress-${new Date().toISOString().slice(0, 10)}.json`; anchor.click(); URL.revokeObjectURL(url);
   }, [user]);
@@ -239,20 +342,20 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
     if (!supabase || !user) return { error: "No active account." };
     const { error: functionError } = await supabase.functions.invoke("delete-account");
     if (functionError) {
-      try { await usefulLinksRepository.clearCloud(user.id); }
-      catch { return { error: "Could not delete saved links. Please retry account deletion." }; }
-      const { error: rpcError } = await supabase.rpc("delete_my_account_data");
-      if (rpcError) return { error: rpcError.message };
+      setError("auth.errors.deleteFailed");
+      return { error: "auth.errors.deleteFailed" };
     }
+    if (getLearningOwner() !== user.id) return {};
+    activeSync.current?.abort();
     clearLocalProgress();
+    removeLearningValue("app_settings");
     usefulLinksRepository.clearCache(user.id);
-    await supabase.auth.signOut();
-    setUser(null);
-    setUsername(null);
+    await supabase.auth.signOut({ scope: "local" });
+    activateUser(null);
     return {};
-  }, [user]);
+  }, [activateUser, user]);
 
-  const value = useMemo(() => ({ configured: isSupabaseConfigured, user, authReady, username, syncStatus, lastSyncedAt, error, createAccount, login, signOut, syncNow, exportAccountData, deleteCloudAccount }), [authReady, createAccount, deleteCloudAccount, error, exportAccountData, lastSyncedAt, login, signOut, syncNow, syncStatus, user, username]);
+  const value = useMemo(() => ({ configured: isSupabaseConfigured, user, authReady, username, syncStatus, lastSyncedAt, error, createAccount, login, signOut, syncNow, importGuestProgress, exportAccountData, deleteCloudAccount }), [authReady, createAccount, deleteCloudAccount, error, exportAccountData, importGuestProgress, lastSyncedAt, login, signOut, syncNow, syncStatus, user, username]);
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 };
 
