@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: kana-practice
+    env:
+      VITE_BASE_PATH: /
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,16 +48,21 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_BASE_PATH: /
       - name: Smoke test production preview
         run: |
           node "$RUNNER_TEMP/kana-test-tools/node_modules/playwright-core/cli.js" install --with-deps chromium
           pnpm preview --host 127.0.0.1 --port 5199 --strictPort &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           for attempt in {1..30}; do
-            if curl --silent --fail http://127.0.0.1:5199/ > /dev/null; then break; fi
+            if [[ "$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5199/)" == "200" ]]; then
+              NODE_PATH="$RUNNER_TEMP/kana-test-tools/node_modules" node scripts/frontend-smoke.cjs
+              exit 0
+            fi
             sleep 1
           done
-          NODE_PATH="$RUNNER_TEMP/kana-test-tools/node_modules" node scripts/frontend-smoke.cjs
+          echo "::error::Vite preview did not return HTTP 200 at /"
+          exit 1
       - name: Add SPA fallback
         run: cp dist/index.html dist/404.html
       - name: Configure Pages

@@ -24,6 +24,10 @@ dist-ssr
 *.sw?
 
 scripts
+!/scripts/
+/scripts/*
+!/scripts/*.test.mjs
+!/scripts/frontend-smoke.cjs
 supabase/.temp
 
 # AI related
